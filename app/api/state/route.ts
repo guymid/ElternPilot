@@ -16,14 +16,11 @@ export async function PUT(req: Request) {
   return Response.json(await readState());
 }
 
-/** action: "reset" (delete ALL local user data) | "demo" (load a fictional demo family) | "clearChat" */
+/** action: "reset" (delete ALL of this user's data) | "demo" (same, then load the fictional demo family) | "clearChat" */
 export async function POST(req: Request) {
   const { action } = (await req.json()) as { action: string };
   if (action === "reset") await resetAll();
-  else if (action === "demo") await updateState((s) => {
-      s.answers = structuredClone(SAMPLE_ANSWERS);
-      s.answerMeta = {};
-    });
+  else if (action === "demo") await resetAll(SAMPLE_ANSWERS);
   else if (action === "clearChat") await updateState((s) => void (s.chat = []));
   else return Response.json({ error: "unknown action" }, { status: 400 });
   return Response.json(await readState());

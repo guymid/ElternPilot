@@ -1,14 +1,16 @@
 // PRIVATE, user-specific storage (gitignored .data/). Kept strictly separate from the public RAG index.
-//   .data/state.json   – answers, pending AI proposals, uploads, chat history
-//   .data/memory.json  – the user's private "memory" (facts with embeddings → private RAG)
-//   .data/uploads/     – uploaded documents
-//   .data/traces.jsonl – agent traces (for the Agent Trace tab)
+// One folder per (demo) login name – .data/users/<slug>/ – see lib/store/session.ts:
+//   state.json   – answers, pending AI proposals, uploads, chat history, current step
+//   memory.json  – the user's private "memory" (facts with embeddings → private RAG)
+//   uploads/     – uploaded documents
+//   traces.jsonl – agent traces (for the Agent Trace tab)
 import { promises as fs } from "fs";
 import path from "path";
 import { PATHS } from "../config";
 import { dot, embed } from "../rag/embed";
 import type { Answers, ParentKey } from "../form/types";
 import { applyAutofill, sameValue, type FieldOrigin } from "../form/autofill";
+import { currentUserName, GUEST, userSlug } from "./session";
 
 export interface Proposal {
   id: string;
@@ -55,10 +57,39 @@ export interface UserState {
   updatedAt: string;
 }
 
-const STATE = () => path.join(PATHS.dataDir, "state.json");
-const MEMORY = () => path.join(PATHS.dataDir, "memory.json");
-export const UPLOAD_DIR = () => path.join(PATHS.dataDir, "uploads");
-const TRACES = () => path.join(PATHS.dataDir, "traces.jsonl");
+const USERS_DIR = () => path.join(PATHS.dataDir, "users");
+export const userDirFor = (name: string) => path.join(USERS_DIR(), userSlug(name));
+
+let migrated: Promise<void> | null = null;
+/** Data saved before logins existed (directly in .data/) is moved once to the "guest" user. */
+function migrateLegacy(): Promise<void> {
+  migrated ??= (async () => {
+    const root = PATHS.dataDir;
+    const items = ["state.json", "memory.json", "traces.jsonl", "uploads"];
+    const present = (await Promise.all(items.map((i) => fs.stat(path.join(root, i)).then(() => i, () => null)))).filter(Boolean) as string[];
+    if (!present.length) return;
+    const dest = userDirFor(GUEST);
+    await fs.mkdir(dest, { recursive: true });
+    for (const i of present) await fs.rename(path.join(root, i), path.join(dest, i)).catch(() => undefined);
+  })();
+  return migrated;
+}
+
+/** Folder of the logged-in user (no login cookie → "guest", e.g. for scripts). */
+export async function userDir(): Promise<string> {
+  await migrateLegacy();
+  return userDirFor((await currentUserName()) ?? GUEST);
+}
+const STATE = async () => path.join(await userDir(), "state.json");
+const MEMORY = async () => path.join(await userDir(), "memory.json");
+export const UPLOAD_DIR = async () => path.join(await userDir(), "uploads");
+const TRACES = async () => path.join(await userDir(), "traces.jsonl");
+
+/** True when saved application data exists for this user name. */
+export async function hasSavedData(name: string): Promise<boolean> {
+  await migrateLegacy();
+  return fs.stat(path.join(userDirFor(name), "state.json")).then(() => true, () => false);
+}
 
 let lock: Promise<unknown> = Promise.resolve();
 function withLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -71,18 +102,19 @@ const empty = (): UserState => ({ answers: {}, answerMeta: {}, proposals: [], up
 
 export async function readState(): Promise<UserState> {
   try {
-    return { ...empty(), ...JSON.parse(await fs.readFile(STATE(), "utf8")) };
+    return { ...empty(), ...JSON.parse(await fs.readFile(await STATE(), "utf8")) };
   } catch {
     return empty();
   }
 }
 
 async function writeState(s: UserState) {
-  await fs.mkdir(PATHS.dataDir, { recursive: true });
+  await fs.mkdir(await userDir(), { recursive: true });
   s.updatedAt = new Date().toISOString();
-  const tmp = STATE() + ".tmp";
+  const file = await STATE();
+  const tmp = file + ".tmp";
   await fs.writeFile(tmp, JSON.stringify(s, null, 1));
-  await fs.rename(tmp, STATE());
+  await fs.rename(tmp, file);
 }
 
 export function updateState(fn: (s: UserState) => void | Promise<void>): Promise<UserState> {
@@ -143,9 +175,17 @@ export async function resolveProposal(id: string, accept: boolean) {
   });
 }
 
-export async function resetAll() {
-  await withLock(async () => {
-    await fs.rm(PATHS.dataDir, { recursive: true, force: true });
+/**
+ * Delete ALL of the logged-in user's data (answers, uploads, memory, chat, traces) and save a fresh state
+ * – optionally with initial answers (the demo family). Other users' data is not touched.
+ */
+export async function resetAll(answers: Answers = {}) {
+  return withLock(async () => {
+    await fs.rm(await userDir(), { recursive: true, force: true });
+    const s: UserState = { ...empty(), answers: structuredClone(answers) };
+    applyAutofill(s);
+    await writeState(s);
+    return s;
   });
 }
 
@@ -163,7 +203,7 @@ export interface MemoryFact {
 
 async function readMemory(): Promise<MemoryFact[]> {
   try {
-    return JSON.parse(await fs.readFile(MEMORY(), "utf8"));
+    return JSON.parse(await fs.readFile(await MEMORY(), "utf8"));
   } catch {
     return [];
   }
@@ -179,8 +219,8 @@ export async function remember(text: string, source: string, parent?: ParentKey)
     const facts = await readMemory();
     const fact: MemoryFact = { id: newId("mem"), text, source, parent, createdAt: new Date().toISOString(), vector: Array.from(e.vectors[0]) };
     facts.push(fact);
-    await fs.mkdir(PATHS.dataDir, { recursive: true });
-    await fs.writeFile(MEMORY(), JSON.stringify(facts));
+    await fs.mkdir(await userDir(), { recursive: true });
+    await fs.writeFile(await MEMORY(), JSON.stringify(facts));
     return { id: fact.id, cost: e.cost };
   });
 }
@@ -188,7 +228,7 @@ export async function remember(text: string, source: string, parent?: ParentKey)
 export async function forget(id: string) {
   return withLock(async () => {
     const facts = (await readMemory()).filter((f) => f.id !== id);
-    await fs.writeFile(MEMORY(), JSON.stringify(facts));
+    await fs.writeFile(await MEMORY(), JSON.stringify(facts));
   });
 }
 
@@ -216,13 +256,13 @@ export interface TraceEvent {
 
 export async function appendTrace(events: TraceEvent[]) {
   if (!events.length) return;
-  await fs.mkdir(PATHS.dataDir, { recursive: true });
-  await fs.appendFile(TRACES(), events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  await fs.mkdir(await userDir(), { recursive: true });
+  await fs.appendFile(await TRACES(), events.map((e) => JSON.stringify(e)).join("\n") + "\n");
 }
 
 export async function readTraces(limitRuns = 30): Promise<TraceEvent[]> {
   try {
-    const lines = (await fs.readFile(TRACES(), "utf8")).trim().split("\n").filter(Boolean);
+    const lines = (await fs.readFile(await TRACES(), "utf8")).trim().split("\n").filter(Boolean);
     const events = lines.map((l) => JSON.parse(l) as TraceEvent);
     const runIds = [...new Set(events.map((e) => e.runId))].slice(-limitRuns);
     return events.filter((e) => runIds.includes(e.runId));

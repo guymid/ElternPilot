@@ -20,7 +20,7 @@ export function MyData({ api }: { api: AppApi }) {
     <div className="space-y-4">
       <Explainer title="Where is my data and who sees it?">
         <p>
-          Everything specific to you is stored <b>locally</b> in the project folder <code>.data/</code> (git-ignored): answers, uploads, private memory, chat and traces. It survives restarts (“save locally between visits”) and is never added to the public knowledge base.
+          Everything specific to you is stored <b>locally</b> under your (demo) user name in <code>.data/users/</code> (git-ignored): answers, uploads, private memory, chat, traces and the step you were on. It is saved automatically, survives restarts and is never added to the public knowledge base. Logging in with the same name loads it again.
         </p>
         <p>
           When the agent works, the relevant parts are sent to the LLM via OpenRouter. Sensitive identifiers (tax ID, IBAN, insurance number) are <b>masked</b> before being sent (see the context note in the Agent Trace); they are only inserted into the PDF locally.

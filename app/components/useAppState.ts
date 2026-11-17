@@ -72,6 +72,25 @@ export function useAppState() {
     setState(await r.json());
   }, [flush]);
 
+  // save unsent edits when the tab is closed or hidden (normal saving is debounced by 400 ms)
+  useEffect(() => {
+    const save = () => {
+      const patch = pending.current;
+      if (!Object.keys(patch).length) return;
+      const meta = pendingMeta.current;
+      pending.current = {};
+      pendingMeta.current = {};
+      fetch("/api/state", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers: patch, meta }) });
+    };
+    const onHide = () => document.visibilityState === "hidden" && save();
+    window.addEventListener("pagehide", save);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", save);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, []);
+
   const action = useCallback(async (a: "reset" | "demo" | "clearChat") => {
     await flush();
     const r = await fetch("/api/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: a }) });

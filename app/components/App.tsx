@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Login } from "./Login";
 import { useAppState } from "./useAppState";
 import { Wizard } from "./Wizard";
 import { Chat } from "./Chat";
@@ -26,8 +27,23 @@ const TABS = [
   { id: "learn", label: "🎓 How it works" },
 ];
 
+/** Demo login gate: shows the login form until a user name is set, then the app with that user's saved data. */
 export function App() {
+  const [session, setSession] = useState<{ user: string | null; resumed?: boolean } | undefined>();
+  useEffect(() => {
+    fetch("/api/login", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { user: string | null }) => setSession({ user: d.user }))
+      .catch(() => setSession({ user: null }));
+  }, []);
+  if (!session) return <div className="p-10 text-center text-zinc-500">Loading ElternPilot…</div>;
+  if (!session.user) return <Login onLogin={(user, resumed) => setSession({ user, resumed })} />;
+  return <Workspace key={session.user} user={session.user} resumed={session.resumed} />;
+}
+
+function Workspace({ user, resumed }: { user: string; resumed?: boolean }) {
   const api = useAppState();
+  const [welcome, setWelcome] = useState(resumed);
   const [tab, setTab] = useState(() => {
     const h = typeof window !== "undefined" ? window.location.hash.replace("#", "") : "";
     return TABS.some((t) => t.id === h) ? h : "form";
@@ -72,13 +88,27 @@ export function App() {
           )}
           {est && est.total > 0 && <div className="hidden text-xs text-zinc-500 md:block">Estimate: <b className="text-zinc-800 dark:text-zinc-100">{fmtEUR(est.total)}</b></div>}
           {sessionCost > 0 && <div className="hidden text-xs text-zinc-500 md:block">AI cost this session: {fmtUSD(sessionCost)}</div>}
-          <div className="ml-auto flex gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <span className="text-xs text-zinc-500" title="Demo login – your application is saved automatically under this name">
+              👤 <b className="text-zinc-700 dark:text-zinc-200">{user}</b> · saved automatically
+            </span>
+            <Button
+              variant="ghost"
+              className="text-xs"
+              onClick={async () => {
+                await api.flush();
+                await fetch("/api/login", { method: "DELETE" });
+                window.location.reload();
+              }}
+            >
+              Log out
+            </Button>
             <Button
               variant="ghost"
               className="text-xs"
               title="Fill in a fictional family to explore all features"
               onClick={() => {
-                if (Object.keys(s.answers).length === 0 || confirm("Replace your answers with the fictional demo family?")) api.action("demo");
+                if (Object.keys(s.answers).length === 0 || confirm(`Replace ALL saved data of “${user}” (answers, documents, chat) with the fictional demo family?`)) api.action("demo");
               }}
             >
               Load demo family
@@ -87,7 +117,7 @@ export function App() {
               variant="ghost"
               className="text-xs"
               onClick={() => {
-                if (confirm("Start over? This deletes all your local data.")) api.action("reset");
+                if (confirm(`Start over? This deletes ALL saved data of “${user}” (answers, documents, chat, memory).`)) api.action("reset");
               }}
             >
               Start over
@@ -103,6 +133,16 @@ export function App() {
         </nav>
       </header>
 
+      {welcome ? (
+        <div className="mx-auto mt-3 flex max-w-[1500px] items-center gap-3 px-4">
+          <div className="flex flex-1 items-center gap-3 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-100">
+            👋 Welcome back, {user}. Your saved application was loaded and you continue where you left off.
+            <button className="ml-auto text-xs text-teal-700 hover:underline dark:text-teal-300" onClick={() => setWelcome(false)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="mx-auto grid max-w-[1500px] gap-4 px-4 py-4 xl:grid-cols-[1fr_400px]">
         <main className="min-w-0">
           {tab === "form" && <Wizard api={api} onAsk={askAgent} goTab={goTab} />}

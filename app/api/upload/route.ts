@@ -18,9 +18,9 @@ export async function POST(req: Request) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const id = newId("up");
   const ext = path.extname(file.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".bin";
-  await fs.mkdir(UPLOAD_DIR(), { recursive: true });
+  await fs.mkdir(await UPLOAD_DIR(), { recursive: true });
   const storedAs = `${id}${ext}`;
-  await fs.writeFile(path.join(UPLOAD_DIR(), storedAs), bytes);
+  await fs.writeFile(path.join(await UPLOAD_DIR(), storedAs), bytes);
   const mime = file.type || (ext === ".pdf" ? "application/pdf" : "application/octet-stream");
   const upload: Upload = { id, filename: file.name, storedAs, mime, size: file.size, createdAt: new Date().toISOString(), parent: parentHint === "A" || parentHint === "B" ? parentHint : undefined, docType: docTypeHint || undefined };
 
@@ -67,7 +67,7 @@ export async function GET(req: Request) {
   const s = await readState();
   const u = s.uploads.find((x) => x.id === id);
   if (!u) return new Response("not found", { status: 404 });
-  const bytes = await fs.readFile(path.join(UPLOAD_DIR(), u.storedAs));
+  const bytes = await fs.readFile(path.join(await UPLOAD_DIR(), u.storedAs));
   return new Response(new Uint8Array(bytes), { headers: { "Content-Type": u.mime, "Content-Disposition": `inline; filename="${encodeURIComponent(u.filename)}"` } });
 }
 
@@ -80,7 +80,7 @@ export async function DELETE(req: Request) {
   const id = new URL(req.url).searchParams.get("id");
   await updateState(async (s) => {
     const u = s.uploads.find((x) => x.id === id);
-    if (u) await fs.rm(path.join(UPLOAD_DIR(), u.storedAs), { force: true });
+    if (u) await fs.rm(path.join(await UPLOAD_DIR(), u.storedAs), { force: true });
     s.uploads = s.uploads.filter((x) => x.id !== id);
     if (id) forgetUpload(s, id); // values that came only from this document are removed again
   });
