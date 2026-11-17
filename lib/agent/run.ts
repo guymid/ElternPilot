@@ -1,0 +1,101 @@
+// The agent loop, written out explicitly (instead of a black-box AgentExecutor) so every step is
+// visible in the Agent Trace tab:  LLM call → tool calls → tool results → LLM call → … → final answer.
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type BaseMessage } from "@langchain/core/messages";
+import { chatModel, costOf } from "../llm";
+import { LIMITS, MODELS } from "../config";
+import { SYSTEM_PROMPT } from "./prompt";
+import { buildTools, answersSummary, type AgentContext } from "./tools";
+import { readState, updateState, appendTrace, newId, type TraceEvent } from "../store/user";
+import { buildSteps, parentName, applicants } from "../form/engine";
+
+export interface RunInput {
+  message: string;
+  currentStep?: string;
+  allowWeb?: boolean;
+}
+
+export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void) {
+  const runId = newId("run");
+  const t0 = Date.now();
+  const events: TraceEvent[] = [];
+  const emit = (type: string, data: Record<string, unknown>) => {
+    const ev: TraceEvent = { runId, t: Date.now() - t0, type, ...data };
+    events.push(ev);
+    onEvent(ev);
+  };
+  const ctx: AgentContext = { runId, allowWeb: !!input.allowWeb, currentStep: input.currentStep, emit, citations: {}, extraCost: { usd: 0 } };
+  const tools = buildTools(ctx);
+  const toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
+  const model = chatModel().bindTools(tools);
+
+  const state = await readState();
+  const a = state.answers;
+  const inst = buildSteps(a).find((i) => i.key === input.currentStep);
+  const contextNote = [
+    `Today: ${new Date().toISOString().slice(0, 10)}.`,
+    `Applicants: ${applicants(a).map((p) => `${p} = ${parentName(a, p)}`).join(", ")}${a["setup.applicants"] ? "" : " (not decided yet)"}.`,
+    inst ? `The user is currently looking at step "${inst.key}" – ${inst.step.title} (form section ${inst.step.section}).` : "",
+    `Known answers (sensitive values masked): ${JSON.stringify(answersSummary(a)).slice(0, 2500)}`,
+  ].join("\n");
+
+  const history: BaseMessage[] = state.chat.slice(-8).map((m) => (m.role === "user" ? new HumanMessage(m.content) : new AIMessage(m.content)));
+  const messages: BaseMessage[] = [new SystemMessage(`${SYSTEM_PROMPT}\n\nCONTEXT\n${contextNote}`), ...history, new HumanMessage(input.message)];
+
+  emit("run_start", { message: input.message, model: MODELS.agent, step: input.currentStep, tools: tools.map((t) => t.name), systemPromptChars: SYSTEM_PROMPT.length, contextNote, historyMessages: history.length });
+
+  let tokensIn = 0;
+  let tokensOut = 0;
+  let llmCost = 0;
+  let final = "";
+  try {
+    for (let round = 1; round <= LIMITS.maxToolRounds + 1; round++) {
+      const tc = Date.now();
+      const last = round > LIMITS.maxToolRounds;
+      const ai = (await (last ? chatModel() : model).invoke(last ? [...messages, new HumanMessage("(Tool budget reached – answer now with what you have.)")] : messages)) as AIMessage;
+      const inTok = ai.usage_metadata?.input_tokens ?? 0;
+      const outTok = ai.usage_metadata?.output_tokens ?? 0;
+      tokensIn += inTok;
+      tokensOut += outTok;
+      const c = costOf(MODELS.agent, inTok, outTok);
+      llmCost += c;
+      const text = typeof ai.content === "string" ? ai.content : ai.content.map((p) => ("text" in p ? p.text : "")).join("");
+      emit("llm_call", { round, ms: Date.now() - tc, inputTokens: inTok, outputTokens: outTok, cost: c, text: text.slice(0, 1500), toolCalls: (ai.tool_calls ?? []).map((t) => ({ name: t.name, args: t.args })), messagesSent: messages.length });
+      messages.push(ai);
+      if (!ai.tool_calls?.length) {
+        final = text;
+        break;
+      }
+      for (const call of ai.tool_calls) {
+        const ts = Date.now();
+        emit("tool_call", { name: call.name, args: call.args, id: call.id });
+        let result: string;
+        try {
+          const t = toolByName[call.name];
+          if (!t) throw new Error(`Unknown tool ${call.name}`);
+          const out = await (t as { invoke: (a: unknown) => Promise<unknown> }).invoke(call.args);
+          result = typeof out === "string" ? out : JSON.stringify(out);
+        } catch (e) {
+          result = `ERROR: ${(e as Error).message}`;
+        }
+        emit("tool_result", { name: call.name, id: call.id, ms: Date.now() - ts, result: result.slice(0, 3000), chars: result.length });
+        messages.push(new ToolMessage({ content: result.slice(0, 12000), tool_call_id: call.id ?? "" }));
+      }
+    }
+  } catch (e) {
+    emit("error", { message: (e as Error).message });
+    final = `Sorry – something went wrong: ${(e as Error).message}`;
+  }
+
+  // keep only citations actually used in the answer
+  const used = Object.fromEntries(Object.entries(ctx.citations).filter(([id]) => final.includes(`[[${id}]]`)));
+  const totalCost = llmCost + ctx.extraCost.usd;
+  emit("final", { text: final, citations: used, tokensIn, tokensOut, cost: totalCost, ms: Date.now() - t0 });
+
+  await updateState((s) => {
+    s.chat.push({ role: "user", content: input.message, at: new Date().toISOString(), runId });
+    s.chat.push({ role: "assistant", content: final, citations: used, at: new Date().toISOString(), runId });
+    s.chat = s.chat.slice(-60);
+  });
+  await appendTrace(events);
+  return { runId, final, citations: used, cost: totalCost };
+}

@@ -1,0 +1,82 @@
+// Document understanding: classify an uploaded document and extract form-relevant values with a
+// vision-capable LLM and STRUCTURED OUTPUT (zod schema) – results become proposals the user confirms.
+import { z } from "zod";
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { chatModel, costOf } from "../llm";
+import { MODELS } from "../config";
+import { ALL_DOC_TYPES } from "../form/checks";
+import { findField, parentName } from "../form/engine";
+import type { Answers } from "../form/types";
+
+const EXTRACTABLE = [
+  "child.lastName", "child.firstNames", "child.birthDate", "child.birthPlace", "child.address",
+  "P.lastName", "P.firstNames", "P.birthDate", "P.taxId", "P.street", "P.postcodeCity", "P.insurer", "P.insuranceNumber",
+  "P.bankName", "P.iban", "P.bic", "P.netIncomeMonthly", "P.occupation", "P.employmentKinds",
+];
+
+const schema = z.object({
+  docType: z.string().describe(`One of: ${ALL_DOC_TYPES.map((d) => d.id).join(", ")}, or "other"`),
+  parent: z.enum(["A", "B", "shared", "unknown"]).describe("Which parent the document belongs to"),
+  summary: z.string().describe("One or two sentences in English: what the document is and the key facts"),
+  fields: z
+    .array(
+      z.object({
+        key: z.string().describe(`Field key. Allowed: ${EXTRACTABLE.join(", ")} (replace P with A or B)`),
+        value: z.string(),
+        confidence: z.number().min(0).max(1),
+      }),
+    )
+    .describe("Only values clearly visible in the document"),
+  warnings: z.array(z.string()).describe("Problems, e.g. 'copy of Mutterpass is not sufficient', missing stamp 'für Elterngeld', unreadable parts"),
+});
+
+export type Extraction = z.infer<typeof schema>;
+
+export async function extractDocument(opts: { filename: string; mime: string; bytes: Uint8Array; answers: Answers; parentHint?: string }) {
+  const t0 = Date.now();
+  const { answers } = opts;
+  const parentsInfo = `Parent A = ${parentName(answers, "A")} ${answers["A.lastName"] ?? ""}, Parent B = ${parentName(answers, "B")} ${answers["B.lastName"] ?? ""}. Child: ${answers["child.firstNames"] ?? "?"} ${answers["child.lastName"] ?? ""}.`;
+  const instructions = `You read documents that parents upload for their German Elterngeld application (Hessen). Classify the document, extract values for the allowed field keys and give warnings. ${parentsInfo} ${opts.parentHint ? `The user says it belongs to parent ${opts.parentHint}.` : ""} For payslips (Gehaltsabrechnung) extract the NET pay ("Auszahlungsbetrag"/"Netto") as P.netIncomeMonthly. P.insuranceNumber is only the health-insurance member number (Krankenversichertennummer, a letter + 9 digits) – never the social-security/pension number (SV-Nr./RV-Nr.). child.* fields are only for the child of THIS application – never extract them from documents about a sibling or an older child. Dates as YYYY-MM-DD. Document types:\n${ALL_DOC_TYPES.map((d) => `- ${d.id}: ${d.label}`).join("\n")}`;
+
+  let content: HumanMessage["content"];
+  let textPreview = "";
+  if (opts.mime === "application/pdf") {
+    const { extractText, getDocumentProxy } = await import("unpdf");
+    const pdf = await getDocumentProxy(opts.bytes);
+    const { text } = await extractText(pdf, { mergePages: true });
+    textPreview = String(text).slice(0, 12000);
+    if (textPreview.trim().length < 40) throw new Error("This PDF has no text layer (scanned). Please upload a photo/scan as JPG or PNG instead.");
+    content = [{ type: "text", text: `File: ${opts.filename}\n\nExtracted text:\n${textPreview}` }];
+  } else if (/^image\/(png|jpe?g|webp|gif)$/.test(opts.mime)) {
+    const b64 = Buffer.from(opts.bytes).toString("base64");
+    content = [
+      { type: "text", text: `File: ${opts.filename}` },
+      { type: "image_url", image_url: { url: `data:${opts.mime};base64,${b64}` } },
+    ];
+  } else if (opts.mime.startsWith("text/")) {
+    textPreview = new TextDecoder().decode(opts.bytes).slice(0, 12000);
+    content = [{ type: "text", text: `File: ${opts.filename}\n\n${textPreview}` }];
+  } else throw new Error(`Unsupported file type ${opts.mime} – use PDF, JPG, PNG or TXT.`);
+
+  const model = chatModel({ model: MODELS.vision, maxTokens: 2000, temperature: 0 }).withStructuredOutput(schema, { name: "document_extraction", includeRaw: true, method: "jsonSchema" });
+  const res = (await model.invoke([new SystemMessage(instructions), new HumanMessage({ content })])) as { parsed: Extraction; raw: { usage_metadata?: { input_tokens: number; output_tokens: number } } };
+  const usage = res.raw.usage_metadata;
+  const cost = costOf(MODELS.vision, usage?.input_tokens ?? 0, usage?.output_tokens ?? 0);
+
+  // validate keys
+  const parsed = res.parsed;
+  const fields = parsed.fields
+    .map((f) => {
+      let key = f.key;
+      if (key.startsWith("P.")) {
+        const p = parsed.parent === "A" || parsed.parent === "B" ? parsed.parent : opts.parentHint === "B" ? "B" : opts.parentHint === "A" ? "A" : null;
+        if (!p) return null;
+        key = `${p}.${key.slice(2)}`;
+      }
+      const def = findField(key);
+      return def ? { ...f, key, label: def.field.label } : null;
+    })
+    .filter(Boolean) as (Extraction["fields"][number] & { label: string })[];
+
+  return { extraction: { ...parsed, fields }, usage, cost, ms: Date.now() - t0, model: MODELS.vision };
+}

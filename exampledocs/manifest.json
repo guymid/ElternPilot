@@ -1,0 +1,282 @@
+{
+  "names": {
+    "father": "Guy Middleton",
+    "mother": "Eva Middleton",
+    "child": "Katarina Middleton",
+    "sibling": "Oliver Middleton"
+  },
+  "data": {
+    "street": "Musterweg 14",
+    "city": "60489 Frankfurt am Main",
+    "m_dob": "12.07.1990",
+    "f_dob": "03.02.1987",
+    "m_tax": "47192830561",
+    "f_tax": "58261937407",
+    "m_iban": "DE75 5006 9999 4417 2839 20",
+    "f_iban": "DE38 5006 9999 4417 2901 15",
+    "bic": "MNBKDEF1XXX",
+    "bank": "Mainbank eG (fiktiv)",
+    "insurer": "Rhein-Main Musterkasse BKK (fiktiv)",
+    "m_kvnr": "E482017365",
+    "f_kvnr": "G175309842",
+    "employer": "Mainblick Logistik GmbH (fiktiv)",
+    "emp_addr": "Hafenallee 3, 60314 Frankfurt am Main",
+    "child_dob": "25.03.2026",
+    "due": "08.05.2026",
+    "sib_dob": "10.06.2023"
+  },
+  "files": [
+    {
+      "file": "01_birth_cert_Geburtsurkunde_Katarina.png",
+      "docType": "birth_cert",
+      "parent": "shared",
+      "format": "png",
+      "note": "Original with purpose 'Elterngeld'. Scan-like PNG → vision model."
+    },
+    {
+      "file": "02_premature_cert_Bescheinigung_Geburtstermin.pdf",
+      "docType": "premature_cert",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Doctor's certificate – not a Mutterpass copy."
+    },
+    {
+      "file": "03_sibling_docs_Kindergeldbescheid_Oliver.pdf",
+      "docType": "sibling_docs",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Current Kindergeld notice for the sibling."
+    },
+    {
+      "file": "04_sibling_docs_Geburtsurkunde_Oliver.png",
+      "docType": "sibling_docs",
+      "parent": "shared",
+      "format": "png",
+      "note": "Copy of the sibling's birth certificate."
+    },
+    {
+      "file": "05_residence_permit_Aufenthaltsdokument-GB_Guy.png",
+      "docType": "residence_permit",
+      "parent": "B",
+      "format": "png",
+      "note": "UK citizen after Brexit → non-EU → residence document required."
+    },
+    {
+      "file": "06_foreign_employment_Entsendebescheinigung_Eva.pdf",
+      "docType": "foreign_employment",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Temporary posting abroad with continuing German employment."
+    },
+    {
+      "file": "07_parental_leave_cert_Elternzeitbestaetigung_Eva.pdf",
+      "docType": "parental_leave_cert",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Employer confirms Elternzeit for the claimed months."
+    },
+    {
+      "file": "08_benefits_proof_Krankengeld_vor_Geburt_Eva.pdf",
+      "docType": "benefits_proof",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Income-replacement benefit before the birth (field 12)."
+    },
+    {
+      "file": "09_under35_proof_EUeR_Nebengewerbe_Eva.pdf",
+      "docType": "under35_proof",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Side-business profit below 35 €/month."
+    },
+    {
+      "file": "10_shift_maternity_cert_Mutterschaftsgeld_Eva.pdf",
+      "docType": "shift_maternity_cert",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Maternity benefit (Mutterschaftsgeld) from the health insurer."
+    },
+    {
+      "file": "11_shift_illness_cert_aerztliche_Bescheinigung_Eva.png",
+      "docType": "shift_illness_cert",
+      "parent": "A",
+      "format": "png",
+      "note": "Medical certificate for a pregnancy-related illness (shift fact d)."
+    },
+    {
+      "file": "12_shift_eg_notice_Elterngeldbescheid_Oliver.pdf",
+      "docType": "shift_eg_notice",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Elterngeld notice for the older child (shift fact e)."
+    },
+    {
+      "file": "13_payslips_Gehaltsabrechnungen_03-2025_bis_02-2026_Eva.pdf",
+      "docType": "payslips",
+      "parent": "A",
+      "format": "pdf",
+      "note": "12 monthly payslips of the assessment period (one page each)."
+    },
+    {
+      "file": "13b_payslips_Foto_Gehaltsabrechnung_02-2026_Eva.jpg",
+      "docType": "payslips",
+      "parent": "A",
+      "format": "jpg",
+      "note": "One payslip as a phone-photo JPG."
+    },
+    {
+      "file": "14_maternity_period_cert_Mutterschutzfristen_Eva.pdf",
+      "docType": "maternity_period_cert",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Employer certificate on start/end of maternity protection."
+    },
+    {
+      "file": "15_parttime_cert_Arbeitgeberbescheinigung_Teilzeit_Eva.pdf",
+      "docType": "parttime_cert",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Part-time work during Elterngeld months with agreed hours."
+    },
+    {
+      "file": "16_vacation_cert_Urlaubsbescheinigung_Eva.pdf",
+      "docType": "vacation_cert",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Paid leave in an Elterngeld month."
+    },
+    {
+      "file": "17_training_proof_Weiterbildung_Guy.pdf",
+      "docType": "training_proof",
+      "parent": "B",
+      "format": "pdf",
+      "note": "Training during Elterngeld months."
+    },
+    {
+      "file": "18_benefits_during_proof_Krankengeld_Guy.pdf",
+      "docType": "benefits_during_proof",
+      "parent": "B",
+      "format": "pdf",
+      "note": "Income-replacement benefit during an Elterngeld month (field 14)."
+    },
+    {
+      "file": "19_pb_hours_cert_Partnerschaftsbonus_Arbeitszeit_Eva.pdf",
+      "docType": "pb_hours_cert",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Employer confirms 24–32 h in the bonus months."
+    },
+    {
+      "file": "19b_pb_hours_cert_Eigenerklaerung_Selbststaendig_Guy.txt",
+      "docType": "pb_hours_cert",
+      "parent": "B",
+      "format": "txt",
+      "note": "Self-employed parents confirm the hours themselves (plain text file)."
+    },
+    {
+      "file": "20_replacement_proof_Arbeitgeberzuschuss_nach_Geburt_Eva.pdf",
+      "docType": "replacement_proof",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Benefits received after the birth (Anlage, fields E/F)."
+    },
+    {
+      "file": "21_self_income_proof_Einkommensteuerbescheid_2025_Middleton.pdf",
+      "docType": "self_income_proof",
+      "parent": "shared",
+      "format": "pdf",
+      "note": "Tax assessment – evidence for Guy's self-employed profit (Anlage GuN) and both tax IDs."
+    },
+    {
+      "file": "22_self_income_proof_EUeR_2025_Selbststaendig_Guy.pdf",
+      "docType": "self_income_proof",
+      "parent": "B",
+      "format": "pdf",
+      "note": "Self-employed profit statement (assessment period = calendar year 2025)."
+    },
+    {
+      "file": "90_extra_Versichertenkarte_Eva.png",
+      "docType": "other",
+      "parent": "A",
+      "format": "png",
+      "note": "Health insurance card – insurer and insurance number."
+    },
+    {
+      "file": "91_extra_Kontobestaetigung_Guy.txt",
+      "docType": "other",
+      "parent": "B",
+      "format": "txt",
+      "note": "Bank details (e-mail saved as text)."
+    },
+    {
+      "file": "other-scenarios/A1_adoption_order_Annahmebeschluss.pdf",
+      "docType": "adoption_order",
+      "parent": "B",
+      "format": "pdf",
+      "note": "Alternative scenario: step-child adoption."
+    },
+    {
+      "file": "other-scenarios/A2_adoption_care_Bestaetigung_Adoptionspflege.pdf",
+      "docType": "adoption_care",
+      "parent": "shared",
+      "format": "pdf",
+      "note": "Alternative scenario: child taken in for adoption."
+    },
+    {
+      "file": "other-scenarios/A3_other_relation_Begruendung_Grosselternteil.txt",
+      "docType": "other_relation",
+      "parent": "unknown",
+      "format": "txt",
+      "note": "Alternative scenario: grandmother cares for the child."
+    },
+    {
+      "file": "other-scenarios/A4_non_custodial_Meldebescheinigung_und_Zustimmung.pdf",
+      "docType": "non_custodial",
+      "parent": "shared",
+      "format": "pdf",
+      "note": "Alternative scenario: father without custody (2 pages)."
+    },
+    {
+      "file": "other-scenarios/A5_eu_institution_Beschaeftigungsnachweis_EU.pdf",
+      "docType": "eu_institution",
+      "parent": "B",
+      "format": "pdf",
+      "note": "Alternative scenario: father employed by an EU institution."
+    },
+    {
+      "file": "other-scenarios/A6_single_parent_proof_Entlastungsbetrag_Alleinerziehende.pdf",
+      "docType": "single_parent_proof",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Alternative scenario: single mother with tax class II."
+    },
+    {
+      "file": "other-scenarios/A7_shift_service_proof_Wehrdienst.pdf",
+      "docType": "shift_service_proof",
+      "parent": "B",
+      "format": "pdf",
+      "note": "Alternative scenario: service-related period (shift facts f/g)."
+    },
+    {
+      "file": "other-scenarios/A8_childminding_proof_Pflegeerlaubnis_Kindertagespflege.pdf",
+      "docType": "childminding_proof",
+      "parent": "A",
+      "format": "pdf",
+      "note": "Alternative scenario: mother works as a childminder."
+    },
+    {
+      "file": "other-scenarios/A9_disability_cert_aerztliche_Bescheinigung_Kind.png",
+      "docType": "disability_cert",
+      "parent": "shared",
+      "format": "png",
+      "note": "Alternative scenario: child with a disability (scan)."
+    },
+    {
+      "file": "other-scenarios/A10_sibling_disability_Feststellungsbescheid_GdB_Oliver.pdf",
+      "docType": "sibling_disability",
+      "parent": "shared",
+      "format": "pdf",
+      "note": "Alternative scenario: sibling with GdB 30."
+    }
+  ]
+}

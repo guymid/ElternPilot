@@ -1,0 +1,12 @@
+[
+  { "q": "Can both parents receive Basiselterngeld at the same time?", "q_de": "gleichzeitiger Bezug Basiselterngeld beide Elternteile", "expectSources": ["beeg", "hessen-form", "hessen-info", "familienportal-faq"], "expectKeywords": ["einem", "one month", "zwölf", "twelve", "12"] },
+  { "q": "What is the income limit for Elterngeld?", "q_de": "Einkommensgrenze Elterngeld zu versteuerndes Einkommen", "expectSources": ["beeg", "hessen-form", "hessen-info", "familienportal-faq"], "expectKeywords": ["175"] },
+  { "q": "How many hours per week may I work while receiving Elterngeld?", "q_de": "Wochenstunden Erwerbstätigkeit während Elterngeldbezug", "expectSources": ["beeg", "hessen-info", "familienportal-faq"], "expectKeywords": ["32"] },
+  { "q": "Partnership bonus requirements", "q_de": "Partnerschaftsbonus Voraussetzungen", "expectSources": ["beeg", "hessen-info", "familienportal-faq", "hessen-form"], "expectKeywords": ["24", "32"] },
+  { "q": "How far back can Elterngeld be paid retroactively?", "q_de": "rückwirkend Elterngeld drei Monate Antrag", "expectSources": ["beeg", "hessen-form", "hessen-info", "familienportal-faq"], "expectKeywords": ["drei", "three", "3"] },
+  { "q": "What is the minimum and maximum Elterngeld amount?", "q_de": "Mindestbetrag Höchstbetrag Elterngeld 300 1800", "expectSources": ["beeg", "hessen-info", "familienportal-faq", "familienportal"], "expectKeywords": ["300", "1.800", "1,800"] },
+  { "q": "Which documents must be attached to the application?", "q_de": "Unterlagen Nachweise Elterngeldantrag beifügen Geburtsurkunde", "expectSources": ["hessen-form", "hessen-info", "bmfsfj-handbook-en", "einfach-elterngeld"], "expectKeywords": ["Geburtsurkunde", "birth certificate"] },
+  { "q": "Does maternity benefit count against Elterngeld?", "q_de": "Mutterschaftsgeld Anrechnung Elterngeld", "expectSources": ["beeg", "hessen-info", "familienportal-faq", "hessen-form"], "expectKeywords": ["Mutterschaftsgeld", "maternity"] },
+  { "q": "What is the sibling bonus?", "q_de": "Geschwisterbonus Voraussetzungen 10 Prozent", "expectSources": ["beeg", "hessen-info", "familienportal-faq"], "expectKeywords": ["10", "75"] },
+  { "q": "What mistakes do parents commonly make with the application?", "q_de": "typische Fehler Elterngeldantrag", "expectSources": ["kita-fehler", "elterngeld-net-tipps", "settle-in-berlin", "iamexpat-profamilia", "leinetal-tipps", "msingermany"], "expectKeywords": [] }
+]

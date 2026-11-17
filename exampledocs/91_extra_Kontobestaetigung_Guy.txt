@@ -1,0 +1,17 @@
+[MUSTER · SPECIMEN – Fiktives Testdokument für ElternPilot – keine echte Urkunde / fictional test document]
+
+Von: service@mainbank-fiktiv.example
+An: guy.middleton@example.org
+Betreff: Bestätigung Ihrer Kontoverbindung
+
+Sehr geehrter Herr Middleton,
+
+hiermit bestätigen wir Ihre Kontoverbindung bei der Mainbank eG (fiktiv):
+
+Kontoinhaber: Guy Middleton
+IBAN: DE38 5006 9999 4417 2901 15
+BIC: MNBKDEF1XXX
+Kontoart: Girokonto
+
+Mit freundlichen Grüßen
+Ihr Kundenservice der Mainbank eG (fiktiv)

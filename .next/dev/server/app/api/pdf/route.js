@@ -1,0 +1,12 @@
+var R=require("../../../chunks/[turbopack]_runtime.js")("server/app/api/pdf/route.js")
+R.c("server/chunks/[root-of-the-server]__1uc7f1xhl0jaq._.js")
+R.c("server/chunks/node_modules_next_dist_1iky1lgjuqwh1._.js")
+R.c("server/chunks/node_modules_pdf-lib_es_core_0dbqmv43ax9xc._.js")
+R.c("server/chunks/node_modules_pdf-lib_es_api_1xwc4c0zoj8ai._.js")
+R.c("server/chunks/node_modules_pdf-lib_es_0nf6lneboyjqi._.js")
+R.c("server/chunks/node_modules_pako_0sq7o74894wp4._.js")
+R.c("server/chunks/node_modules_@pdf-lib_standard-fonts_es_1gzr7b4vc5f_o._.js")
+R.c("server/chunks/node_modules_07ii-sx4u__lz._.js")
+R.c("server/chunks/_next-internal_server_app_api_pdf_route_actions_1q7wurc7kmkzc.js")
+R.m("[project]/node_modules/next/dist/esm/build/templates/app-route.js { INNER_APP_ROUTE => \"[project]/app/api/pdf/route.ts [app-route] (ecmascript)\" } [app-route] (ecmascript)")
+module.exports=R.m("[project]/node_modules/next/dist/esm/build/templates/app-route.js { INNER_APP_ROUTE => \"[project]/app/api/pdf/route.ts [app-route] (ecmascript)\" } [app-route] (ecmascript)").exports

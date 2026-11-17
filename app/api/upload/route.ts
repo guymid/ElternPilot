@@ -1,0 +1,88 @@
+import { promises as fs } from "fs";
+import path from "path";
+import { extractDocument } from "@/lib/agent/extract";
+import { addProposals, appendTrace, newId, readState, remember, updateState, UPLOAD_DIR, type Upload } from "@/lib/store/user";
+import type { ParentKey } from "@/lib/form/types";
+import { findField } from "@/lib/form/engine";
+import { forgetUpload, normalizeValue } from "@/lib/form/autofill";
+
+const MAX = 10 * 1024 * 1024;
+
+export async function POST(req: Request) {
+  const form = await req.formData();
+  const file = form.get("file");
+  const parentHint = String(form.get("parent") ?? "");
+  const docTypeHint = String(form.get("docType") ?? "");
+  if (!(file instanceof File)) return Response.json({ error: "no file" }, { status: 400 });
+  if (file.size > MAX) return Response.json({ error: "file too large (max 10 MB)" }, { status: 400 });
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const id = newId("up");
+  const ext = path.extname(file.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".bin";
+  await fs.mkdir(UPLOAD_DIR(), { recursive: true });
+  const storedAs = `${id}${ext}`;
+  await fs.writeFile(path.join(UPLOAD_DIR(), storedAs), bytes);
+  const mime = file.type || (ext === ".pdf" ? "application/pdf" : "application/octet-stream");
+  const upload: Upload = { id, filename: file.name, storedAs, mime, size: file.size, createdAt: new Date().toISOString(), parent: parentHint === "A" || parentHint === "B" ? parentHint : undefined, docType: docTypeHint || undefined };
+
+  const runId = newId("extract");
+  const t0 = Date.now();
+  let result: Awaited<ReturnType<typeof extractDocument>> | null = null;
+  let error: string | undefined;
+  let stored = false;
+  try {
+    const state = await readState();
+    result = await extractDocument({ filename: file.name, mime, bytes, answers: state.answers, parentHint });
+    const ex = result.extraction;
+    if (!upload.docType && ex.docType !== "other") upload.docType = ex.docType;
+    if (!upload.parent && (ex.parent === "A" || ex.parent === "B")) upload.parent = ex.parent as ParentKey;
+    upload.summary = ex.summary;
+    upload.extracted = { fields: ex.fields, warnings: ex.warnings };
+    // the upload must be in the state before its proposals, so auto-fill can name the source document
+    await updateState((s) => void s.uploads.push(upload));
+    stored = true;
+    await addProposals(
+      ex.fields
+        .filter((f) => f.confidence >= 0.5)
+        .flatMap((f) => {
+          const n = normalizeValue(findField(f.key)!.field, f.value);
+          return n.ok ? [{ key: f.key, label: f.label, value: n.value, confidence: f.confidence, reason: `Read from “${file.name}” (confidence ${Math.round(f.confidence * 100)} %)`, sources: [`upload:${id}`], origin: "extraction" as const }] : [];
+        }),
+    );
+    await remember(`Uploaded document “${file.name}”: ${ex.summary}`, `upload:${id}`, upload.parent);
+  } catch (e) {
+    error = (e as Error).message;
+  }
+  if (stored) await updateState((s) => void s.uploads.forEach((u) => u.id === id && Object.assign(u, upload)));
+  else await updateState((s) => void s.uploads.push(upload));
+  await appendTrace([
+    { runId, t: 0, type: "run_start", message: `Document upload: ${file.name}`, model: result?.model ?? "-", step: "documents" },
+    { runId, t: Date.now() - t0, type: result ? "extraction" : "error", ...(result ? { model: result.model, inputTokens: result.usage?.input_tokens, outputTokens: result.usage?.output_tokens, cost: result.cost, extraction: result.extraction } : { message: error }) },
+    { runId, t: Date.now() - t0, type: "final", text: result ? result.extraction.summary : `Extraction failed: ${error}`, cost: result?.cost ?? 0, ms: Date.now() - t0 },
+  ]);
+  return Response.json({ upload, extraction: result?.extraction, cost: result?.cost, error, state: await readState() });
+}
+
+export async function GET(req: Request) {
+  const id = new URL(req.url).searchParams.get("id");
+  const s = await readState();
+  const u = s.uploads.find((x) => x.id === id);
+  if (!u) return new Response("not found", { status: 404 });
+  const bytes = await fs.readFile(path.join(UPLOAD_DIR(), u.storedAs));
+  return new Response(new Uint8Array(bytes), { headers: { "Content-Type": u.mime, "Content-Disposition": `inline; filename="${encodeURIComponent(u.filename)}"` } });
+}
+
+export async function PATCH(req: Request) {
+  const { id, docType } = (await req.json()) as { id: string; docType: string };
+  return Response.json(await updateState((s) => void s.uploads.forEach((u) => u.id === id && (u.docType = docType || undefined))));
+}
+
+export async function DELETE(req: Request) {
+  const id = new URL(req.url).searchParams.get("id");
+  await updateState(async (s) => {
+    const u = s.uploads.find((x) => x.id === id);
+    if (u) await fs.rm(path.join(UPLOAD_DIR(), u.storedAs), { force: true });
+    s.uploads = s.uploads.filter((x) => x.id !== id);
+    if (id) forgetUpload(s, id); // values that came only from this document are removed again
+  });
+  return Response.json(await readState());
+}

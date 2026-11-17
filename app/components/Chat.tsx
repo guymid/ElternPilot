@@ -1,0 +1,203 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import type { AppApi } from "./useAppState";
+import type { TraceEvent } from "@/lib/store/user";
+import { Button, Markdown, fmtUSD } from "./ui";
+import { ProposalCard } from "./Wizard";
+
+const SUGGESTIONS = [
+  "What documents do we need to prepare?",
+  "Can we both receive Basiselterngeld at the same time?",
+  "Which month plan gives us the most Elterngeld?",
+  "What do other parents say are common mistakes?",
+];
+
+const TOOL_LABEL: Record<string, string> = {
+  get_form_status: "checking the form status",
+  get_step_details: "reading the current step",
+  search_public_knowledge: "searching public sources (RAG)",
+  search_user_memory: "searching your private data",
+  remember_user_fact: "saving a private note",
+  propose_answers: "preparing suggestions",
+  life_months: "calculating months of life",
+  check_month_plan: "checking the month plan",
+  estimate_elterngeld: "estimating amounts",
+  optimise_plan: "comparing plan options",
+  document_checklist: "building the checklist",
+  deadline_check: "checking deadlines",
+  review_application: "reviewing answers",
+  find_office: "finding your Elterngeld office",
+  research_web: "researching the web",
+  navigate_to_step: "moving the form",
+  generate_pdf: "preparing the PDF",
+};
+
+export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: AppApi; ask: string | null; onAsked: () => void; onLiveEvent: (e: TraceEvent) => void; currentStep?: string }) {
+  const s = api.state!;
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState<TraceEvent[]>([]);
+  const [optimisticUser, setOptimisticUser] = useState<string | null>(null);
+  const [allowWeb, setAllowWeb] = useState(false);
+  const [lastCost, setLastCost] = useState<number | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const busyRef = useRef(false);
+  const prevStep = useRef(currentStep);
+  const pending = s.proposals.filter((p) => p.status === "pending");
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [s.chat.length, live.length, busy]);
+
+  const send = async (text: string) => {
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    busyRef.current = true;
+    setInput("");
+    setLive([]);
+    setOptimisticUser(text);
+    await api.flush();
+    try {
+      const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, currentStep, allowWeb }) });
+      const reader = res.body!.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const ev = JSON.parse(line) as TraceEvent;
+          onLiveEvent(ev);
+          setLive((l) => [...l, ev]);
+          if (ev.type === "ui_action" && ev.action === "navigate") api.setCurrentStep(String(ev.step));
+          if (ev.type === "final") setLastCost(Number(ev.cost));
+        }
+      }
+    } finally {
+      await api.refresh();
+      setOptimisticUser(null);
+      setLive([]);
+      setBusy(false);
+      busyRef.current = false;
+    }
+  };
+
+  // A new step starts with an empty panel. Not while the agent is answering: it may have moved the form itself
+  // (navigate_to_step), and its answer belongs with that move.
+  useEffect(() => {
+    if (prevStep.current === currentStep) return;
+    prevStep.current = currentStep;
+    if (busyRef.current) return;
+    const t = setTimeout(() => {
+      setLastCost(null);
+      if (api.state?.chat.length) api.action("clearChat");
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStep]);
+
+  useEffect(() => {
+    if (!ask) return;
+    const t = setTimeout(() => {
+      send(ask);
+      onAsked();
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask]);
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
+        <div>
+          <div className="font-semibold">🤖 ElternPilot</div>
+          <div className="text-[11px] text-zinc-500">AI agent · tools · RAG · cites sources</div>
+        </div>
+        <Button variant="ghost" className="text-xs" onClick={() => api.action("clearChat")}>
+          Clear
+        </Button>
+      </div>
+      <div className="flex-1 space-y-3 overflow-y-auto px-3 py-3">
+        {s.chat.length === 0 && !optimisticUser && (
+          <div className="space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
+            <p>Hi! I can explain any step, answer questions with official sources and experiences of other parents, plan your months and read your documents.</p>
+            <div className="flex flex-wrap gap-1.5">
+              {SUGGESTIONS.map((q) => (
+                <button key={q} onClick={() => send(q)} className="rounded-full border border-zinc-300 px-2.5 py-1 text-xs hover:border-teal-500 dark:border-zinc-700">
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {s.chat.map((m, i) =>
+          m.role === "user" ? (
+            <div key={i} className="ml-8 rounded-xl rounded-br-sm bg-teal-700 px-3 py-2 text-sm text-white">
+              {m.content}
+            </div>
+          ) : (
+            <div key={i} className="mr-4 rounded-xl rounded-bl-sm bg-zinc-100 px-3 py-2 dark:bg-zinc-800">
+              <Markdown text={m.content} citations={m.citations} />
+            </div>
+          ),
+        )}
+        {optimisticUser && <div className="ml-8 rounded-xl rounded-br-sm bg-teal-700 px-3 py-2 text-sm text-white">{optimisticUser}</div>}
+        {busy && (
+          <div className="mr-4 space-y-1 rounded-xl border border-dashed border-zinc-300 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+            <div className="animate-pulse font-medium">Thinking…</div>
+            {live
+              .filter((e) => e.type === "tool_call" || e.type === "llm_call" || e.type === "retrieval")
+              .map((e, i) => (
+                <div key={i}>
+                  {e.type === "llm_call" ? `🧠 LLM call #${e.round} (${e.inputTokens} → ${e.outputTokens} tokens)` : e.type === "tool_call" ? `🔧 ${TOOL_LABEL[String(e.name)] ?? e.name}` : `📚 ${(e.hits as unknown[]).length} chunks retrieved for “${String(e.query).slice(0, 50)}”`}
+                </div>
+              ))}
+          </div>
+        )}
+        {pending.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium text-zinc-500">Suggestions waiting for your confirmation (human-in-the-loop):</div>
+            {pending.slice(0, 6).map((p) => (
+              <ProposalCard key={p.id} p={p} onResolve={api.resolveProposal} />
+            ))}
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+      <form
+        className="space-y-1.5 border-t border-zinc-200 p-2 dark:border-zinc-800"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(input);
+        }}
+      >
+        <textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send(input);
+            }
+          }}
+          rows={2}
+          placeholder="Ask anything, or tell me facts (e.g. “Anna was born on 8 March 1991”)…"
+          className="w-full resize-none rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 dark:border-zinc-700 dark:bg-zinc-950"
+        />
+        <div className="flex items-center justify-between gap-2">
+          <label className="flex items-center gap-1.5 text-[11px] text-zinc-500" title="Lets the agent search the web and add pages to the public knowledge base (costs a little more)">
+            <input type="checkbox" checked={allowWeb} onChange={(e) => setAllowWeb(e.target.checked)} /> allow web research
+          </label>
+          {lastCost !== null && <span className="text-[11px] text-zinc-400">last answer {fmtUSD(lastCost)}</span>}
+          <Button type="submit" variant="primary" disabled={busy || !input.trim()}>
+            Send
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}

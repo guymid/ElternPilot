@@ -1,0 +1,594 @@
+{
+ "answers": {
+  "setup.singleParent": "no",
+  "child.lastName": "Middleton",
+  "child.firstNames": "Katarina",
+  "child.birthDate": "2026-03-25",
+  "child.birthPlace": "Frankfurt am Main",
+  "setup.nameA": "Eva",
+  "A.firstNames": "Eva",
+  "setup.nameB": "Guy",
+  "setup.applicants": "A",
+  "B.firstNames": "Guy",
+  "setup.birthParent": "A",
+  "child.multiple": "no",
+  "child.adoption": "no",
+  "child.premature": "no",
+  "child.disability": "no",
+  "child.address": "Meerbachstrasse 18",
+  "household.hasSiblings": "no",
+  "household.siblingDisability": "no",
+  "household.siblingRelation": "biological",
+  "household.incomeLimit": "sure_no",
+  "household.maternity": [
+   "statutory"
+  ],
+  "A.lastName": "Middleton",
+  "A.street": "Meerbachstrasse 18",
+  "A.postcodeCity": "Bensheim",
+  "A.contact": "guymid@gmail.com",
+  "B.street": "Meerbachstrasse 18",
+  "B.postcodeCity": "Bensheim",
+  "A.signPlace": "Bensheim",
+  "A.birthDate": "1976-05-14",
+  "A.taxId": "64 121 398 050",
+  "A.nationality": "german",
+  "A.maritalStatus": "married",
+  "B.maritalStatus": "married",
+  "A.maritalSince": "1997-12-20",
+  "A.childrenInHousehold": 3,
+  "A.occupationType": "job",
+  "A.occupation": "Ubersetzerin",
+  "A.gender": "female",
+  "A.relationship": "biological",
+  "A.care": "from_birth",
+  "B.residence": "since_birth",
+  "B.gender": "male",
+  "B.lastName": "Middleton",
+  "B.birthDate": "1970-03-25",
+  "B.nationality": "german",
+  "B.occupation": "Software Entwickler",
+  "A.residence": "since_birth",
+  "A.foreignEmployment": "no",
+  "A.abroad": "none",
+  "A.euInstitution": "no",
+  "A.nato": "no",
+  "A.insurance": "private",
+  "plan.months": {
+   "A": [
+    "",
+    "BEG",
+    "BEG",
+    "BEG",
+    "BEG",
+    "BEG",
+    "BEG",
+    "BEG",
+    "BEG",
+    "BEG",
+    "BEG",
+    "BEG",
+    "BEG",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "B": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
+  "A.under35": "no",
+  "A.pvPlant": "none",
+  "A.benefitsBefore": "no",
+  "plan.hours": {
+   "A": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "B": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "A.incomeBefore": "employed",
+  "A.netIncomeMonthly": 3500,
+  "A.waive": "no",
+  "A.fixedTerm": "no",
+  "A.employmentKinds": [
+   "full"
+  ],
+  "A.benefitsDuring": "no",
+  "A.workAfterAny": "no",
+  "A.afterEmployed": "no",
+  "A.afterSelf": "no",
+  "A.afterTrade": "no",
+  "A.afterAgri": "no",
+  "A.afterOther": "no",
+  "A.dInKind": "no",
+  "A.dOtherPay": "no",
+  "A.bankName": "MyBank",
+  "A.iban": "DE43 5006 9999 0664 9270 87",
+  "A.consentEmployer": "yes",
+  "A.signDate": "2026-11-17"
+ },
+ "answerMeta": {
+  "child.lastName": {
+   "kind": "upload",
+   "label": "Found in “01_birth_cert_Geburtsurkunde_Katarina.png”",
+   "uploadIds": [
+    "up_mwkif8245iwy"
+   ],
+   "at": "2026-11-17T09:48:35.209Z"
+  },
+  "child.firstNames": {
+   "kind": "upload",
+   "label": "Found in “01_birth_cert_Geburtsurkunde_Katarina.png”",
+   "uploadIds": [
+    "up_mwkif8245iwy"
+   ],
+   "at": "2026-11-17T09:48:35.209Z"
+  },
+  "child.birthDate": {
+   "kind": "upload",
+   "label": "Found in “01_birth_cert_Geburtsurkunde_Katarina.png”",
+   "uploadIds": [
+    "up_mwkif8245iwy"
+   ],
+   "at": "2026-11-17T09:48:35.209Z"
+  },
+  "child.birthPlace": {
+   "kind": "upload",
+   "label": "Found in “01_birth_cert_Geburtsurkunde_Katarina.png”",
+   "uploadIds": [
+    "up_mwkif8245iwy"
+   ],
+   "at": "2026-11-17T09:48:35.209Z"
+  },
+  "setup.nameA": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.firstNames": {
+   "kind": "copied",
+   "label": "From your answer in “Getting started”",
+   "sourceId": "setup.nameA",
+   "at": "2026-11-17T09:51:25.426Z"
+  },
+  "setup.nameB": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "setup.applicants": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "B.firstNames": {
+   "kind": "copied",
+   "label": "From your answer in “Getting started”",
+   "sourceId": "setup.nameB",
+   "at": "2026-11-17T09:51:32.020Z"
+  },
+  "setup.birthParent": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "child.address": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "household.incomeLimit": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "household.maternity": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.lastName": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.street": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.postcodeCity": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.contact": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "B.street": {
+   "kind": "copied",
+   "label": "Copied from Eva's address",
+   "sourceId": "A.street",
+   "at": "2026-11-17T09:53:54.647Z"
+  },
+  "B.postcodeCity": {
+   "kind": "copied",
+   "label": "Copied from Eva's address",
+   "sourceId": "A.postcodeCity",
+   "at": "2026-11-17T09:53:54.647Z"
+  },
+  "A.signPlace": {
+   "kind": "copied",
+   "label": "Town from your address",
+   "sourceId": "A.postcodeCity",
+   "at": "2026-11-17T09:53:54.647Z"
+  },
+  "A.birthDate": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.taxId": {
+   "kind": "demo",
+   "label": "Demo data – a made-up but valid number. Replace it with your own before submitting."
+  },
+  "A.nationality": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.maritalStatus": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "B.maritalStatus": {
+   "kind": "copied",
+   "label": "Copied from Eva's answer",
+   "sourceId": "A.maritalStatus",
+   "at": "2026-11-17T09:54:24.137Z"
+  },
+  "A.maritalSince": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.childrenInHousehold": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.occupationType": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.occupation": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.gender": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "B.gender": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "B.lastName": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "B.birthDate": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "B.nationality": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "B.occupation": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.insurance": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "plan.months": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "plan.hours": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.incomeBefore": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.netIncomeMonthly": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.employmentKinds": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.workAfterAny": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.bankName": {
+   "kind": "you",
+   "label": "Your entry"
+  },
+  "A.iban": {
+   "kind": "demo",
+   "label": "Demo data – a made-up but valid number. Replace it with your own before submitting."
+  },
+  "A.signDate": {
+   "kind": "you",
+   "label": "Your entry"
+  }
+ },
+ "proposals": [
+  {
+   "key": "child.lastName",
+   "label": "Child's last name",
+   "value": "Middleton",
+   "confidence": 0.97,
+   "reason": "Read from “01_birth_cert_Geburtsurkunde_Katarina.png” (confidence 97 %)",
+   "sources": [
+    "upload:up_mwkif8245iwy"
+   ],
+   "origin": "extraction",
+   "id": "prop_mwkifaq1t8wx",
+   "status": "accepted",
+   "createdAt": "2026-11-17T09:48:35.209Z"
+  },
+  {
+   "key": "child.firstNames",
+   "label": "Child's first name(s)",
+   "value": "Katarina",
+   "confidence": 0.97,
+   "reason": "Read from “01_birth_cert_Geburtsurkunde_Katarina.png” (confidence 97 %)",
+   "sources": [
+    "upload:up_mwkif8245iwy"
+   ],
+   "origin": "extraction",
+   "id": "prop_mwkifaq1y7on",
+   "status": "accepted",
+   "createdAt": "2026-11-17T09:48:35.209Z"
+  },
+  {
+   "key": "child.birthDate",
+   "label": "Date of birth",
+   "value": "2026-03-25",
+   "confidence": 0.97,
+   "reason": "Read from “01_birth_cert_Geburtsurkunde_Katarina.png” (confidence 97 %)",
+   "sources": [
+    "upload:up_mwkif8245iwy"
+   ],
+   "origin": "extraction",
+   "id": "prop_mwkifaq1b3fj",
+   "status": "accepted",
+   "createdAt": "2026-11-17T09:48:35.209Z"
+  },
+  {
+   "key": "child.birthPlace",
+   "label": "Place of birth",
+   "value": "Frankfurt am Main",
+   "confidence": 0.95,
+   "reason": "Read from “01_birth_cert_Geburtsurkunde_Katarina.png” (confidence 95 %)",
+   "sources": [
+    "upload:up_mwkif8245iwy"
+   ],
+   "origin": "extraction",
+   "id": "prop_mwkifaq189x9",
+   "status": "accepted",
+   "createdAt": "2026-11-17T09:48:35.209Z"
+  }
+ ],
+ "uploads": [
+  {
+   "id": "up_mwkif8245iwy",
+   "filename": "01_birth_cert_Geburtsurkunde_Katarina.png",
+   "storedAs": "up_mwkif8245iwy.png",
+   "mime": "image/png",
+   "size": 782537,
+   "createdAt": "2026-11-17T09:48:31.761Z",
+   "docType": "birth_cert",
+   "summary": "Birth certificate (Geburtsurkunde) of Katarina Middleton, born 2026-03-25 in Frankfurt am Main, issued 2026-04-02 by Standesamt Frankfurt am Main, marked as valid for Elterngeld. Mother Eva Middleton, father Guy Middleton.",
+   "extracted": {
+    "fields": [
+     {
+      "key": "child.lastName",
+      "value": "Middleton",
+      "confidence": 0.97,
+      "label": "Child's last name"
+     },
+     {
+      "key": "child.firstNames",
+      "value": "Katarina",
+      "confidence": 0.97,
+      "label": "Child's first name(s)"
+     },
+     {
+      "key": "child.birthDate",
+      "value": "2026-03-25",
+      "confidence": 0.97,
+      "label": "Date of birth"
+     },
+     {
+      "key": "child.birthPlace",
+      "value": "Frankfurt am Main",
+      "confidence": 0.95,
+      "label": "Place of birth"
+     }
+    ],
+    "warnings": [
+     "Document is marked as a specimen/test document (MUSTER/SPECIMEN watermark); verify with an original certificate before submission",
+     "Certificate is marked 'Nur gültig für Elterngeld' – good, but ensure the original (not a copy) is submitted",
+     "Parent names listed (Eva Middleton, Guy Middleton) are not extracted as parent fields; assign Parent A/B accordingly"
+    ]
+   }
+  },
+  {
+   "id": "up_mwkifmh0ddzu",
+   "filename": "04_sibling_docs_Geburtsurkunde_Oliver.png",
+   "storedAs": "up_mwkifmh0ddzu.png",
+   "mime": "image/png",
+   "size": 786850,
+   "createdAt": "2026-11-17T09:48:50.441Z",
+   "docType": "sibling_docs",
+   "summary": "Copy of a birth certificate (Geburtsurkunde Kopie, Standesamt Frankfurt am Main) for sibling Oliver Middleton, born 2023-06-10 in Frankfurt am Main, mother Eva Middleton née Schneider, father Guy Middleton. This is a sibling document, not the applicant child's certificate.",
+   "extracted": {
+    "fields": [
+     {
+      "key": "child.lastName",
+      "value": "Middleton",
+      "confidence": 0.3,
+      "label": "Child's last name"
+     },
+     {
+      "key": "child.firstNames",
+      "value": "Oliver",
+      "confidence": 0.3,
+      "label": "Child's first name(s)"
+     }
+    ],
+    "warnings": [
+     "Document concerns a sibling (Oliver), not the child of this application (Katarina); child.* fields are not for this application and are only weakly recorded.",
+     "Copy only; sibling_docs also requires a copy of a current Kindergeld notice for this sibling, which is not included.",
+     "Document is marked MUSTER/SPECIMEN and a fictional test document; it would not be accepted as an official certificate."
+    ]
+   }
+  },
+  {
+   "id": "up_mwkigfcjb6yg",
+   "filename": "13_payslips_Gehaltsabrechnungen_03-2025_bis_02-2026_Eva.pdf",
+   "storedAs": "up_mwkigfcjb6yg.pdf",
+   "mime": "application/pdf",
+   "size": 768044,
+   "createdAt": "2026-11-17T09:49:27.864Z",
+   "docType": "payslips",
+   "summary": "Twelve monthly payslips (Verdienstabrechnungen) from Mainblick Logistik GmbH for March 2025 to February 2026, issued to Eva Middleton. Regular net pay is 2.992,87 € per month, with reduced amounts in October 2025 (2.510,15 €, sick pay) and November 2025 (1.596,20 €, partly Krankengeld).",
+   "extracted": {
+    "fields": [],
+    "warnings": [
+     "It is unclear whether Eva Middleton is Parent A or Parent B, so the document is not assigned to a parent and no person-specific fields were extracted. Please confirm the parent assignment.",
+     "All documents are marked 'MUSTER · SPECIMEN' and 'fiktives Testdokument', so they may be test specimens rather than genuine payslips.",
+     "The 12 payslips cover March 2025 to February 2026. Confirm that this is the correct assessment period for the application.",
+     "October 2025 shows reduced pay due to continued salary payment (Entgeltfortzahlung) until 26.10., with net pay of 2.510,15 €.",
+     "November 2025 shows salary only from 15.11. with the rest covered by Krankengeld, with net pay of 1.596,20 €. Krankengeld proof may be needed for this period.",
+     "Net pay (Auszahlungsbetrag) per regular month is 2.992,87 €. Use this figure for income calculation and check it against the full payslips.",
+     "Payslip copies must be complete. Confirm that each month is a full copy, not an excerpt."
+    ]
+   }
+  }
+ ],
+ "chat": [],
+ "updatedAt": "2026-11-17T10:06:44.414Z",
+ "currentStep": "child"
+}

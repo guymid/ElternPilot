@@ -1,0 +1,14 @@
+{
+  "/api/agent/route": "app/api/agent/route.js",
+  "/api/eval/route": "app/api/eval/route.js",
+  "/api/memory/route": "app/api/memory/route.js",
+  "/api/pdf/route": "app/api/pdf/route.js",
+  "/api/proposals/route": "app/api/proposals/route.js",
+  "/api/rag/route": "app/api/rag/route.js",
+  "/api/review/route": "app/api/review/route.js",
+  "/api/state/route": "app/api/state/route.js",
+  "/api/traces/route": "app/api/traces/route.js",
+  "/api/translate/route": "app/api/translate/route.js",
+  "/api/upload/route": "app/api/upload/route.js",
+  "/page": "app/page.js"
+}

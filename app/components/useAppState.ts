@@ -1,0 +1,84 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { UserState } from "@/lib/store/user";
+import type { Answers } from "@/lib/form/types";
+import { applyAutofill, type FieldOrigin } from "@/lib/form/autofill";
+
+export function useAppState() {
+  const [state, setState] = useState<UserState | null>(null);
+  const pending = useRef<Answers>({});
+  const pendingMeta = useRef<Record<string, FieldOrigin | null>>({});
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const refresh = useCallback(async () => {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    setState(await r.json());
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/state", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => alive && setState(d));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const flush = useCallback(async () => {
+    const patch = pending.current;
+    const meta = pendingMeta.current;
+    pending.current = {};
+    pendingMeta.current = {};
+    if (!Object.keys(patch).length) return;
+    await fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers: patch, meta }) });
+  }, []);
+
+  /**
+   * Optimistic local update + debounced save to .data/state.json.
+   * `meta` = where the values came from; omitted → typed by the user; null → no provenance (defaults).
+   * The same auto-fill pass as on the server runs locally so pre-filled fields appear instantly.
+   */
+  const setAnswers = useCallback(
+    (patch: Answers, meta?: Record<string, FieldOrigin | null>) => {
+      const m: Record<string, FieldOrigin | null> = {};
+      for (const k of Object.keys(patch)) m[k] = meta ? (meta[k] ?? null) : { kind: "you", label: "Your entry" };
+      setState((s) => {
+        if (!s) return s;
+        const n: UserState = { ...s, answers: { ...s.answers, ...patch }, answerMeta: { ...s.answerMeta }, proposals: s.proposals.map((p) => ({ ...p })) };
+        for (const [k, v] of Object.entries(m)) {
+          if (v) n.answerMeta[k] = v;
+          else delete n.answerMeta[k];
+        }
+        applyAutofill(n);
+        return n;
+      });
+      pending.current = { ...pending.current, ...patch };
+      pendingMeta.current = { ...pendingMeta.current, ...m };
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(flush, 400);
+    },
+    [flush],
+  );
+
+  const setCurrentStep = useCallback((step: string) => {
+    setState((s) => (s ? { ...s, currentStep: step } : s));
+    fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currentStep: step }) });
+  }, []);
+
+  const resolveProposal = useCallback(async (id: string, accept: boolean) => {
+    await flush();
+    const r = await fetch("/api/proposals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, accept }) });
+    setState(await r.json());
+  }, [flush]);
+
+  const action = useCallback(async (a: "reset" | "demo" | "clearChat") => {
+    await flush();
+    const r = await fetch("/api/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: a }) });
+    setState(await r.json());
+  }, [flush]);
+
+  return { state, setState, refresh, setAnswers, setCurrentStep, resolveProposal, action, flush };
+}
+
+export type AppApi = ReturnType<typeof useAppState>;
