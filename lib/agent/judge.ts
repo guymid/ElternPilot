@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { chatModel, costOf } from "../llm";
-import { MODELS } from "../config";
+import { getSettings } from "../settings";
 
 export const judgeSchema = z.object({
   verdict: z.enum(["grounded", "partly", "unsupported"]).describe("grounded = every factual claim is backed by the evidence; partly = some claims are not; unsupported = the main claims are not backed or are contradicted"),
@@ -46,9 +46,9 @@ export function needsJudging(answer: string, toolsUsed: string[]): { judge: bool
   return { judge: false, reason: "no factual claims detected (navigation or small talk)" };
 }
 
-export async function judgeAnswer(input: { question: string; answer: string; evidence: string }): Promise<JudgeResult> {
+export async function judgeAnswer(input: { question: string; answer: string; evidence: string; model?: string }): Promise<JudgeResult> {
   const t0 = Date.now();
-  const model = MODELS.judge;
+  const model = input.model ?? (await getSettings()).evalModel;
   const res = (await chatModel({ model, maxTokens: 1600, temperature: 0, reasoningTokens: 400 })
     .withStructuredOutput(judgeSchema, { name: "judge", includeRaw: true, method: "jsonSchema" })
     .invoke([new SystemMessage(SYSTEM), new HumanMessage(`QUESTION:\n${input.question}\n\nANSWER:\n${input.answer}\n\nEVIDENCE:\n${input.evidence}`)])) as {

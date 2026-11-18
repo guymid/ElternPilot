@@ -1,5 +1,5 @@
 import { ChatOpenAI } from "@langchain/openai";
-import { MODELS, OPENROUTER_BASE, apiKey, LIMITS } from "./config";
+import { MODELS, OPENROUTER_BASE, apiKey, LIMITS, DEFAULT_TEMPERATURE } from "./config";
 
 // Prices in USD per 1M tokens (OpenRouter, Nov 2026) – used to show cost per call in the trace.
 const PRICES: Record<string, [number, number]> = {
@@ -9,6 +9,11 @@ const PRICES: Record<string, [number, number]> = {
   "anthropic/claude-sonnet-5.5": [2, 10],
   "baai/bge-m3": [0.01, 0],
 };
+
+/** Adds prices of models chosen in Admin → Settings (taken from OpenRouter's model list), so their cost is shown correctly. */
+export function registerPrices(prices: Record<string, [number, number]>) {
+  Object.assign(PRICES, prices);
+}
 
 export function costOf(model: string, input: number, output: number): number {
   const p = PRICES[model] ?? [0.5, 1.5];
@@ -20,7 +25,7 @@ export function chatModel(opts: { model?: string; maxTokens?: number; temperatur
   return new ChatOpenAI({
     model: opts.model ?? MODELS.agent,
     apiKey: apiKey(),
-    temperature: opts.temperature ?? 0.2,
+    temperature: opts.temperature ?? DEFAULT_TEMPERATURE,
     // max_tokens counts hidden reasoning tokens TOO. Without this allowance a model that thinks a lot (Sonnet used
     // ~600 of 1,200) has little or nothing left for the visible answer, which then ends mid-sentence or is empty.
     // The reasoning cap is soft, so the allowance is 1.5× the cap.

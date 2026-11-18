@@ -214,6 +214,11 @@ export function RagExplorer() {
               {"relevant" in ev && <Stat label="Relevance (1-5)" value={String(ev.relevant)} />}
               <Stat label="Cost" value={fmtUSD(Number(ev.cost))} />
             </div>
+            {"judgeModel" in ev && (
+              <p className="mt-2 text-xs text-zinc-500">
+                Answers by <code>{String(ev.answerModel)}</code> (main model), graded by <code>{String(ev.judgeModel)}</code> (evaluation model) – both are set in ⚙️ Settings.
+              </p>
+            )}
             <table className="mt-2 w-full text-xs">
               <tbody>
                 {(ev.rows as Record<string, unknown>[]).map((r, i) => (
