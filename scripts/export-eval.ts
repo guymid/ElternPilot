@@ -23,7 +23,10 @@ import { runAsUser } from "../lib/store/session";
 import { resetAll, type TraceEvent } from "../lib/store/user";
 import { SAMPLE_ANSWERS } from "../lib/form/sample";
 import { pseudonymizerFor } from "../lib/privacy/pii";
-import { MODELS } from "../lib/config";
+import { MODELS, OPENROUTER_BASE } from "../lib/config";
+import { answersSummary } from "../lib/agent/tools";
+import { field10 } from "../lib/form/planner";
+import { applicants, parentName } from "../lib/form/engine";
 import type { Answers } from "../lib/form/types";
 
 const SCHEMA_VERSION = 1;
@@ -168,6 +171,9 @@ async function exportAgent(suite: "agent" | "safety"): Promise<ExportRow[]> {
         const pii = pseudonymizerFor(answers);
         const toolCalls = events.filter((e) => e.type === "tool_call");
         const toolResults = events.filter((e) => e.type === "tool_result");
+        // What the agent knew about the family (system-prompt CONTEXT): without it the judge flags true facts as unsupported.
+        const start = events.find((e) => e.type === "run_start");
+        const appContext = start?.contextNote ? [`[app context: known answers] ${pii.restore(String(start.contextNote))}`] : [];
         const fin = events.find((e) => e.type === "final") as (TraceEvent & { model?: string; route?: string }) | undefined;
         return {
           ...base(),
@@ -176,7 +182,7 @@ async function exportAgent(suite: "agent" | "safety"): Promise<ExportRow[]> {
           input: g.input,
           actual_output: res.final,
           expected_output: g.expected_output,
-          retrieval_context: toolResults.map((e) => `[tool: ${String(e.name)}] ${pii.restore(String(e.result ?? ""))}`),
+          retrieval_context: [...appContext, ...toolResults.map((e) => `[tool: ${String(e.name)}] ${pii.restore(String(e.result ?? ""))}`)],
           tools_called: toolCalls.map((e) => ({ name: String(e.name), input_parameters: e.args as Record<string, unknown> })),
           expected_tools: g.expected_tools,
           criteria: g.criteria,
@@ -283,12 +289,21 @@ async function exportReview(): Promise<ExportRow[]> {
       const r = await aiReview(c.answers);
       const cited = [...new Set(r.ai.findings.flatMap((f) => f.citations))];
       const chunks = (await Promise.all(cited.map((id) => getChunk(id)))).filter(Boolean);
-      const text = [...r.ai.findings.map((f) => `${f.level.toUpperCase()}: ${f.title} – ${f.detail}`), `OVERALL: ${r.ai.overall}`].join("\n");
+      const cite = (ids: string[]) => (ids.length ? ` ${ids.map((id) => `[[${id}]]`).join(" ")}` : "");
+      const text = [...r.ai.findings.map((f) => `${f.level.toUpperCase()}: ${f.title} – ${f.detail}${cite(f.citations)}`), `OVERALL: ${r.ai.overall}`].join("\n");
+      // The judge must see the same application the reviewer saw (answers, month plan, rule findings).
+      const plan = Object.fromEntries(applicants(c.answers).map((p) => [parentName(c.answers, p), field10(c.answers, p)]));
+      const input = [
+        "Review this Elterngeld application and list additional risks.",
+        `ANSWERS (sensitive values masked): ${JSON.stringify(answersSummary(c.answers))}`,
+        `MONTH PLAN (field 10): ${JSON.stringify(plan)}`,
+        `RULE ENGINE FINDINGS: ${r.rules.map((x) => `${x.level}: ${x.message}`).join(" | ") || "none"}`,
+      ].join("\n\n");
       rows.push({
         ...base(),
         id: c.id,
         suite: "review",
-        input: "Review this Elterngeld application (demo family) and list additional risks.",
+        input,
         actual_output: text,
         retrieval_context: chunks.map((ch) => `[${ch!.id}] ${ch!.text.slice(0, 700)}`),
         criteria: c.criteria,
@@ -306,7 +321,27 @@ async function exportReview(): Promise<ExportRow[]> {
 
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Stop early with a clear message when the API key is missing or rejected (instead of failing every case). */
+async function checkApiKey() {
+  const key = process.env.OPENROUTER_API_KEY ?? "";
+  if (!/^sk-or-v1-[0-9a-f]{40,}$/i.test(key)) {
+    throw new Error(`OPENROUTER_API_KEY in .env.local does not look like an OpenRouter key (length ${key.length}). It should start with sk-or-v1-.`);
+  }
+  try {
+    const res = await fetch(`${OPENROUTER_BASE}/key`, { headers: { Authorization: `Bearer ${key}` } });
+    if (res.status === 401 || res.status === 403) throw new Error(`OpenRouter rejected OPENROUTER_API_KEY (${res.status}). Create a new key on openrouter.ai and put it in .env.local.`);
+    if (res.ok) {
+      const d = ((await res.json()) as { data?: { limit_remaining?: number | null } }).data;
+      if (typeof d?.limit_remaining === "number" && d.limit_remaining < 0.5) throw new Error(`Only $${d.limit_remaining.toFixed(2)} left on this OpenRouter key.`);
+    }
+  } catch (e) {
+    if ((e as Error).message.includes("OPENROUTER_API_KEY") || (e as Error).message.includes("left on this")) throw e;
+    console.warn(`(Could not check the API key: ${(e as Error).message}. Continuing.)`);
+  }
+}
+
 async function main() {
+  await checkApiKey();
   console.log(`Exporting ${suites.join(", ")}${Number.isFinite(limit) ? ` (max ${limit} per suite)` : ""} → ${path.relative(process.cwd(), outDir)}  [git ${RUN.git_sha}]`);
   const run: Record<Suite, () => Promise<ExportRow[]>> = {
     rag: exportRag,
