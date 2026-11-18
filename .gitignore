@@ -12,3 +12,10 @@ node_modules
 .next/
 next-env.d.ts
 *.tsbuildinfo
+
+# DeepEval evaluation (evals/README.md): Python env, generated exports and results
+evals/.venv/
+evals/exports/
+.deepeval/
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,5 @@
+# Python side of the ElternPilot evaluation (see evals/README.md). Pinned so every teammate and CI get the same scores.
+deepeval==4.3.4
+pytest>=8,<10
+python-dotenv>=1.0
+pydantic>=2.6

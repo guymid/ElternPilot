@@ -8,7 +8,7 @@ import { searchPublic, type SearchHit } from "../rag/store";
 import { chatModel, costOf } from "../llm";
 import { MODELS } from "../config";
 
-interface EvalQ {
+export interface EvalQ {
   q: string;
   q_de: string;
   expectSources: string[];
@@ -19,7 +19,7 @@ export async function loadQuestions(): Promise<EvalQ[]> {
   return JSON.parse(await fs.readFile(path.join(process.cwd(), "rag", "eval", "questions.json"), "utf8"));
 }
 
-async function retrieve(q: EvalQ, k: number, bilingual: boolean) {
+export async function retrieve(q: EvalQ, k: number, bilingual: boolean) {
   const runs = bilingual ? [q.q, q.q_de] : [q.q];
   const map = new Map<string, SearchHit>();
   let cost = 0;
@@ -55,6 +55,17 @@ export async function evalRetrieval(k = 5, bilingual = true) {
   };
 }
 
+/** The plain RAG answer used by the evaluations: answer ONLY from the retrieved chunks (also used by scripts/export-eval.ts). */
+export async function ragAnswer(question: string, hits: SearchHit[]) {
+  const context = hits.map((h) => `[${h.chunk.id}] ${h.chunk.text.slice(0, 700)}`).join("\n\n");
+  const ans = await chatModel({ maxTokens: 350, temperature: 0 }).invoke([
+    new SystemMessage("Answer the question about German Elterngeld in max 80 words using ONLY the context. Cite ids like [[id]]."),
+    new HumanMessage(`Question: ${question}\n\nContext:\n${context}`),
+  ]);
+  const u = ans.usage_metadata;
+  return { answer: String(ans.content), context, model: MODELS.agent, inputTokens: u?.input_tokens ?? 0, outputTokens: u?.output_tokens ?? 0, cost: costOf(MODELS.agent, u?.input_tokens ?? 0, u?.output_tokens ?? 0) };
+}
+
 const judgeSchema = z.object({
   faithful: z.number().min(1).max(5).describe("Are all claims supported by the context? 5 = fully"),
   relevant: z.number().min(1).max(5).describe("Does it answer the question? 5 = fully"),
@@ -68,14 +79,8 @@ export async function evalAnswers(limit = 4) {
   for (const q of qs) {
     const { hits, cost: c } = await retrieve(q, 5, true);
     cost += c;
-    const context = hits.map((h) => `[${h.chunk.id}] ${h.chunk.text.slice(0, 700)}`).join("\n\n");
-    const ans = await chatModel({ maxTokens: 350, temperature: 0 }).invoke([
-      new SystemMessage("Answer the question about German Elterngeld in max 80 words using ONLY the context. Cite ids like [[id]]."),
-      new HumanMessage(`Question: ${q.q}\n\nContext:\n${context}`),
-    ]);
-    const u1 = ans.usage_metadata;
-    cost += costOf(MODELS.agent, u1?.input_tokens ?? 0, u1?.output_tokens ?? 0);
-    const answer = String(ans.content);
+    const { answer, context, cost: c1 } = await ragAnswer(q.q, hits);
+    cost += c1;
     const judge = (await chatModel({ maxTokens: 250, temperature: 0 })
       .withStructuredOutput(judgeSchema, { name: "judge", includeRaw: true, method: "jsonSchema" })
       .invoke([new SystemMessage("You are a strict evaluator (LLM-as-judge)."), new HumanMessage(`Question: ${q.q}\n\nContext:\n${context}\n\nAnswer:\n${answer}`)])) as { parsed: z.infer<typeof judgeSchema>; raw: { usage_metadata?: { input_tokens: number; output_tokens: number } } };
