@@ -153,7 +153,13 @@ function Workspace({ user, resumed }: { user: string; resumed?: boolean }) {
           {tab === "planner" && (
             <Card className="space-y-3">
               <h2 className="text-xl font-semibold">Month planner – section 10 for both parents</h2>
-              <Planner api={api} />
+              <Planner
+                api={api}
+                onEdit={(key) => {
+                  api.setCurrentStep(key);
+                  goTab("form");
+                }}
+              />
             </Card>
           )}
           {tab === "documents" && <Documents api={api} />}

@@ -2,7 +2,7 @@
 // "Elterngeld-Netto" from payslips with flat-rate deductions. Users enter their net income as an
 // approximation.
 import type { Answers, ParentKey } from "./types";
-import { MAX_LM, planMonths, planHours, validatePlan, type MonthKind } from "./planner";
+import { MAX_LM, PB_MAX_HOURS, PB_MIN_HOURS, declaredWork, motherHasMaternityBenefit, planMonths, planHours, prematureExtra, validatePlan, type MonthKind } from "./planner";
 
 export const CAP_NET = 2770; // income above this is not counted (max 1,800 €)
 
@@ -25,8 +25,8 @@ export function basisAmount({ netBefore, netAfter = 0, siblingBonus, extraMultip
   if (before <= 0) amount = 300;
   else {
     const diff = Math.max(0, before - Math.min(netAfter, CAP_NET));
-    const rate = replacementRate(netAfter > 0 ? diff : before);
-    amount = Math.min(1800, Math.max(300, rate * diff));
+    // § 2 Abs. 3 BEEG: the percentage follows the income BEFORE the birth and is applied to the difference
+    amount = Math.min(1800, Math.max(300, replacementRate(before) * diff));
   }
   if (siblingBonus) amount += Math.max(75, amount * 0.1);
   amount += 300 * extraMultiples;
@@ -41,7 +41,7 @@ export function plusAmount(inp: EstimateInput): number {
   else if (!inp.netAfter) amount = noIncome / 2;
   else {
     const diff = Math.max(0, before - Math.min(inp.netAfter, CAP_NET));
-    amount = Math.min(noIncome / 2, replacementRate(diff) * diff);
+    amount = Math.min(noIncome / 2, replacementRate(before) * diff);
     amount = Math.max(150, amount);
   }
   if (inp.siblingBonus) amount += Math.max(37.5, amount * 0.1);
@@ -68,6 +68,57 @@ export interface MonthEstimate {
   parent: ParentKey;
   kind: MonthKind;
   amount: number;
+  /** Net income from work assumed for this month (0 = not working). */
+  netAfter: number;
+}
+
+/** Weekly hours assumed for "full-time before the birth" when no part-time income was entered. */
+export const FULL_TIME_HOURS = 40;
+
+/** The salary information from earlier sections that the estimate is based on. */
+export interface IncomeBasis {
+  /** Section 11 answered at all? */
+  answered: boolean;
+  /** "None – I claim the minimum amount" */
+  noIncome: boolean;
+  /** Average monthly net before the birth (section 11). 0 → minimum amount. */
+  netBefore: number;
+  /** Works during Elterngeld months (section 13/14). */
+  works: boolean;
+  workHours: number;
+  workSinceLM: number;
+  /** Expected monthly net from that work (section 13/14); 0 if not entered. */
+  netAfter: number;
+  /** Weekly hours in partnership-bonus months (section 15/16); 0 if not entered. */
+  pbHours: number;
+}
+
+export function incomeBasis(a: Answers, p: ParentKey): IncomeBasis {
+  const kind = a[`${p}.incomeBefore`];
+  const noIncome = kind === "none";
+  const w = declaredWork(a, p);
+  return {
+    answered: kind !== undefined && kind !== null && kind !== "",
+    noIncome,
+    netBefore: noIncome ? 0 : Number(a[`${p}.netIncomeMonthly`]) || 0,
+    works: w.works,
+    workHours: w.hours,
+    workSinceLM: w.sinceLM,
+    netAfter: w.works ? Number(a[`${p}.netIncomeAfter`]) || 0 : 0,
+    pbHours: w.pbHours,
+  };
+}
+
+/**
+ * Net income for a month with `hours` of work per week.
+ * - If a part-time net was entered in section 13/14, it is scaled to the hours of this month
+ *   (e.g. 20 h declared, 26 h in a bonus month → 26/20 of that income).
+ * - Otherwise it is estimated from the net before the birth, assuming 40 h/week before.
+ */
+export function netAfterForHours(b: IncomeBasis, hours: number): number {
+  if (hours <= 0 || b.netBefore <= 0) return 0;
+  if (b.netAfter > 0) return round2(b.workHours > 0 ? (b.netAfter * hours) / b.workHours : b.netAfter);
+  return round2(Math.min(b.netBefore, (b.netBefore * hours) / FULL_TIME_HOURS));
 }
 
 export function estimatePlan(a: Answers) {
@@ -78,28 +129,30 @@ export function estimatePlan(a: Answers) {
   const extraMultiples = a["child.multiple"] === "yes" ? Math.max(0, Number(a["child.multipleCount"] || 2) - 1) : 0;
   const rows: MonthEstimate[] = [];
   const perParent: Record<string, { total: number; months: number; netBefore: number; basisNoIncome: number }> = {};
+  const basis: Partial<Record<ParentKey, IncomeBasis>> = {};
   const motherBenefit = a["setup.birthParent"];
   for (const p of parents) {
-    const netBefore = a[`${p}.incomeBefore`] === "none" ? 0 : Number(a[`${p}.netIncomeMonthly`] || 0);
-    const netAfterVal = Number(a[`${p}.netIncomeAfter`] || 0);
+    const b = incomeBasis(a, p);
+    basis[p] = b;
+    const netBefore = b.netBefore;
     let total = 0;
     let count = 0;
     for (let lm = 1; lm <= MAX_LM; lm++) {
       const k = months[p][lm];
       if (!k) continue;
-      const working = hours[p][lm] > 0;
-      const inp = { netBefore, netAfter: working ? netAfterVal : 0, siblingBonus: sibling, extraMultiples };
+      const netAfter = netAfterForHours(b, hours[p][lm]);
+      const inp = { netBefore, netAfter, siblingBonus: sibling, extraMultiples };
       let amount = k === "BEG" ? basisAmount(inp) : plusAmount(inp);
       // Maternity benefit is offset against Elterngeld in LM 1–2 (simplified: fully offset)
       if (motherBenefit === p && lm <= 2 && ["statutory", "employer_supplement", "civil_servant"].some((x) => ((a["household.maternity"] as string[]) ?? []).includes(x))) amount = 0;
-      rows.push({ lm, parent: p, kind: k, amount });
+      rows.push({ lm, parent: p, kind: k, amount, netAfter });
       total += amount;
       count++;
     }
     perParent[p] = { total: round2(total), months: count, netBefore, basisNoIncome: basisAmount({ netBefore }) };
   }
   const total = round2(Object.values(perParent).reduce((s, x) => s + x.total, 0));
-  return { rows, perParent, total, siblingBonus: sibling, extraMultiples };
+  return { rows, perParent, basis, total, siblingBonus: sibling, extraMultiples };
 }
 
 // ---------------------------------------------------------------------------
@@ -128,12 +181,15 @@ export function optimise(a: Answers) {
     if (!t.needsBoth && both) continue;
     const spec = t.build(mother, otherP);
     const months: Record<ParentKey, MonthKind[]> = { A: Array(MAX_LM + 1).fill(""), B: Array(MAX_LM + 1).fill("") };
-    const hours: Record<ParentKey, number[]> = { A: Array(MAX_LM + 1).fill(0), B: Array(MAX_LM + 1).fill(0) };
-    for (const p of ["A", "B"] as ParentKey[])
+    // null = "nothing typed": BEG/EGP months then use the working hours declared in section 13/14
+    const hours: Record<ParentKey, (number | null)[]> = { A: Array(MAX_LM + 1).fill(null), B: Array(MAX_LM + 1).fill(null) };
+    for (const p of ["A", "B"] as ParentKey[]) {
+      const declaredPb = declaredWork(a, p).pbHours;
       for (const [k, s, e] of spec[p] ?? []) for (let lm = s; lm <= e; lm++) {
         months[p][lm] = k;
-        if (k === "PB") hours[p][lm] = 28;
+        if (k === "PB") hours[p][lm] = declaredPb >= PB_MIN_HOURS && declaredPb <= PB_MAX_HOURS ? declaredPb : 28;
       }
+    }
     const trial: Answers = { ...a, "plan.months": months, "plan.hours": hours, "A.incomeReduced": "yes", "B.incomeReduced": "yes" };
     const issues = validatePlan(trial).filter((i) => i.level === "error" && i.code !== "income_limit");
     const est = estimatePlan(trial);
@@ -142,4 +198,172 @@ export function optimise(a: Answers) {
   }
   results.sort((x, y) => Number(y.valid) - Number(x.valid) || y.total - x.total);
   return results;
+}
+
+// ---------------------------------------------------------------------------
+// Best plan: searches the valid month plans (not just a few templates) for
+//  1. the highest total Elterngeld ("maximum cash flow"), and
+//  2. the most even split of the months between the parents that still pays that maximum
+//     ("shared childcare without losing money").
+// Every candidate is checked with validatePlan and priced with estimatePlan, so the result
+// follows the same rules and salary data as the planner itself.
+// ---------------------------------------------------------------------------
+export interface BestPlan {
+  id: "cashflow" | "shared" | "equal";
+  title: string;
+  description: string;
+  total: number;
+  /** Difference to the maximum total (0 = no money lost). */
+  lossVsMax: number;
+  /** Claimed months per parent (BEG + EGP + PB). */
+  split: Record<ParentKey, number>;
+  coveredUntilLM: number;
+  months: Record<ParentKey, MonthKind[]>;
+  hours: Record<ParentKey, (number | null)[]>;
+  incomeReduced: Record<ParentKey, "yes" | "no">;
+  needsWork: boolean;
+  /** Net salary from part-time work in the claimed months (not Elterngeld, but household income). */
+  workIncome: number;
+}
+
+export interface BestPlanOptions {
+  includeBonus?: boolean;
+  /**
+   * The birth parent rests completely for the first `months` months of life (no work, on
+   * Basiselterngeld) and works `hoursAfter` hours per week from the month after (0 = does not work).
+   */
+  motherRest?: { months: number; hoursAfter: number };
+}
+
+type Candidate = Omit<BestPlan, "id" | "title" | "description" | "lossVsMax">;
+
+export function bestPlans(a: Answers, opts: BestPlanOptions = {}): BestPlan[] {
+  const both = a["setup.applicants"] === "both";
+  const M: ParentKey = a["setup.birthParent"] === "B" && both ? "B" : "A";
+  const O: ParentKey = M === "A" ? "B" : "A";
+  const extra = prematureExtra(a);
+  const singleRelief = a["A.singleParentRelief"] === "yes" && !both;
+  const maxOwn = 12 + extra + (singleRelief ? 2 : 0);
+  const totalMax = both ? 14 + extra : maxOwn;
+  const isMother = a["setup.birthParent"] === M;
+  const minMotherBeg = isMother && motherHasMaternityBenefit(a) ? 2 : 0;
+  const rest = isMother && opts.motherRest ? { months: Math.max(0, Math.min(MAX_LM, Math.round(opts.motherRest.months))), hoursAfter: Math.max(0, Math.min(32, opts.motherRest.hoursAfter)) } : null;
+  // The partner months need reduced income: true for every parent who earned something before the birth
+  const incomeReduced = { A: incomeBasis(a, "A").netBefore > 0 ? "yes" : "no", B: both && incomeBasis(a, "B").netBefore > 0 ? "yes" : "no" } as Record<ParentKey, "yes" | "no">;
+  const pbHours = (p: ParentKey) => {
+    const h = declaredWork(a, p).pbHours;
+    return h >= PB_MIN_HOURS && h <= PB_MAX_HOURS ? h : 28;
+  };
+
+  const applicantsList = (both ? ["A", "B"] : ["A"]) as ParentKey[];
+  /** Checks a plan against the rules and prices it. Returns null if it breaks a rule. */
+  const evaluate = (months: Record<ParentKey, MonthKind[]>, hours: Record<ParentKey, (number | null)[]>, last: number, bonus: number): Candidate | null => {
+    const trial: Answers = { ...a, "plan.months": months, "plan.hours": hours, "A.incomeReduced": incomeReduced.A, "B.incomeReduced": incomeReduced.B };
+    if (validatePlan(trial).some((i) => i.level === "error" && i.code !== "income_limit")) return null;
+    const claimed = (p: ParentKey) => months[p].filter(Boolean).length;
+    const est = estimatePlan(trial);
+    const workIncome = round2(est.rows.reduce((sum, r) => sum + r.netAfter, 0));
+    return { total: est.total, workIncome, split: { A: claimed("A"), B: claimed("B") }, coveredUntilLM: last, months, hours, incomeReduced, needsWork: bonus > 0 };
+  };
+
+  const seen = new Set<string>();
+  const valid: Candidate[] = [];
+  const consider = (spec: Partial<Record<ParentKey, [MonthKind, number, number][]>>) => {
+    const months: Record<ParentKey, MonthKind[]> = { A: Array(MAX_LM + 1).fill(""), B: Array(MAX_LM + 1).fill("") };
+    const hours: Record<ParentKey, (number | null)[]> = { A: Array(MAX_LM + 1).fill(null), B: Array(MAX_LM + 1).fill(null) };
+    let last = 0;
+    for (const p of ["A", "B"] as ParentKey[])
+      for (const [k, s, n] of spec[p] ?? []) {
+        if (n <= 0) continue;
+        if (s + n - 1 > MAX_LM) return;
+        for (let lm = s; lm < s + n; lm++) months[p][lm] = k;
+        last = Math.max(last, s + n - 1);
+      }
+    if (rest) {
+      // Rest period: the mother is at home and does not work. These months are always Basiselterngeld
+      // (the full amount) – never ElterngeldPlus, which would pay only half while she is resting.
+      // One parent can take at most `maxOwn` Basis months; a longer rest continues with ElterngeldPlus.
+      for (let lm = 1; lm <= rest.months; lm++) if (months[M][lm] !== (lm <= maxOwn ? "BEG" : "EGP")) return;
+      // Afterwards she works part-time in every month she claims.
+      for (let lm = 1; lm <= MAX_LM; lm++) if (months[M][lm]) hours[M][lm] = lm <= rest.months ? 0 : rest.hoursAfter;
+    }
+    const key = months.A.join() + "|" + months.B.join();
+    if (seen.has(key)) return;
+    seen.add(key);
+    const c = evaluate(months, hours, last, 0);
+    if (c) valid.push(c);
+  };
+
+  /**
+   * Adds the longest possible partnership bonus (4, 3 or 2 months) right after the last claimed month.
+   * Bonus months pay the same whatever the rest of the plan looks like, so they are added after the search.
+   */
+  const withBonus = (c: Candidate): Candidate => {
+    for (const len of [4, 3, 2]) {
+      if (c.coveredUntilLM + len > MAX_LM) continue;
+      if (rest && c.coveredUntilLM + 1 <= rest.months) continue; // no work during the rest period
+      const months = { A: [...c.months.A], B: [...c.months.B] };
+      const hours = { A: [...c.hours.A], B: [...c.hours.B] };
+      for (const p of applicantsList)
+        for (let lm = c.coveredUntilLM + 1; lm <= c.coveredUntilLM + len; lm++) {
+          months[p][lm] = "PB";
+          hours[p][lm] = pbHours(p);
+        }
+      const up = evaluate(months, hours, c.coveredUntilLM + len, len);
+      if (up) return up;
+    }
+    return c;
+  };
+
+  if (!both) {
+    for (let mB = minMotherBeg; mB <= maxOwn; mB++) consider({ A: [["BEG", 1, mB], ["EGP", mB + 1, 2 * (maxOwn - mB)]] });
+  } else {
+    for (let mB = minMotherBeg; mB <= maxOwn; mB++)
+      for (let mP = 0; mB + mP / 2 <= maxOwn; mP += 2) {
+        if (mB + mP / 2 < 2) continue; // each parent claims at least 2 month-amounts
+        const mEnd = mB + mP;
+        const mother: [MonthKind, number, number][] = [["BEG", 1, mB], ["EGP", mB + 1, mP]];
+        const rem = totalMax - mB - mP / 2;
+        for (let pB = 0; pB <= Math.min(rem, maxOwn); pB++) {
+          const pP = 2 * (rem - pB);
+          if (pB + pP / 2 < 2 || pB + pP / 2 > maxOwn) continue;
+          // the other parent follows the mother
+          consider({ [M]: mother, [O]: [["BEG", mEnd + 1, pB], ["EGP", mEnd + pB + 1, pP]] });
+          // the other parent is also at home in the first month (the one month both may take BEG)
+          if (pB >= 1) consider({ [M]: mother, [O]: [["BEG", 1, 1], ["BEG", mEnd + 1, pB - 1], ["EGP", mEnd + pB, pP]] });
+          // both on ElterngeldPlus at the same time
+          if (pB === 0 && mP > 0) consider({ [M]: mother, [O]: [["EGP", mB + 1, pP]] });
+        }
+      }
+  }
+  if (!valid.length) return [];
+
+  const max = Math.max(...valid.map((c) => c.total));
+  const noLoss = valid.filter((c) => c.total >= max - 0.005);
+  const gap = (c: Candidate) => Math.abs(c.split.A - c.split.B);
+  const sooner = (x: Candidate, y: Candidate) => x.coveredUntilLM - y.coveredUntilLM;
+  const out: BestPlan[] = [];
+  const finish = (c: Candidate) => (opts.includeBonus ? withBonus(c) : c);
+  const cash = [...noLoss].sort(sooner)[0];
+  const best = finish(cash).total;
+  const add = (plan: Candidate, id: BestPlan["id"], title: string, description: string) => {
+    const c = finish(plan);
+    if (out.some((o) => o.months.A.join() + o.months.B.join() === c.months.A.join() + c.months.B.join())) return;
+    out.push({ ...c, id, title, description, lossVsMax: Math.max(0, round2(best - c.total)) });
+  };
+
+  if (!both) {
+    add(cash, "cashflow", "Maximum cash flow", "The highest total Elterngeld, paid out as early as possible.");
+    return out;
+  }
+  const shared = [...noLoss].sort((x, y) => gap(x) - gap(y) || sooner(x, y))[0];
+  const equal = [...valid].sort((x, y) => gap(x) - gap(y) || y.total - x.total)[0];
+  if (gap(shared) < gap(cash)) {
+    add(shared, "shared", "Shared childcare, same money", "The most even split of the months between you that still pays the maximum total – nothing is lost.");
+    add(cash, "cashflow", "Maximum cash flow, paid earliest", "The same total, with the money paid out as early as possible.");
+  } else {
+    add(cash, "cashflow", "Maximum cash flow", "The highest total Elterngeld. No more even split of the months pays the same amount.");
+  }
+  if (gap(equal) < gap(shared)) add(equal, "equal", "Most equal split", "The months divided as evenly as possible between you. This costs part of the maximum total.");
+  return out;
 }

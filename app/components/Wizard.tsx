@@ -274,7 +274,15 @@ function StepView({ inst, api, onAsk, goTab }: { inst: StepInstance; api: AppApi
         </div>
       </header>
 
-      {step.custom === "planner" ? <Planner api={api} /> : null}
+      {step.custom === "planner" ? (
+        <Planner
+          api={api}
+          onEdit={(key) => {
+            api.setCurrentStep(key);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        />
+      ) : null}
       {step.custom === "review" ? <Review api={api} goTab={goTab} /> : null}
 
       {step.fields.length ? (

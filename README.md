@@ -51,6 +51,7 @@ Override them with `ELTERNPILOT_AGENT_MODEL`, `ELTERNPILOT_FAST_MODEL`, `ELTERNP
 ## Scripts
 
 - `npx tsx scripts/test-fill.ts <outDir>`: fill the demo family's PDFs and print the rule checks.
+- `npx tsx scripts/test-planner-income.ts`: check the wizard order and that the month planner uses the salary answers from sections 11 and 13–16.
 - `python -I scripts/make_exampledocs.py exampledocs`: regenerate the fictional test documents (see [exampledocs/README.md](exampledocs/README.md)).
 - `npx tsx scripts/test-exampledocs.ts exampledocs http://localhost:3000`: upload every example document and compare the AI classification with `manifest.json`.
 - `npx tsx scripts/make_security_docs.ts exampledocs/security`: regenerate the prompt-injection test documents.
