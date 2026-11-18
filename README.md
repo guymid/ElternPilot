@@ -8,14 +8,20 @@ An AI assistant that guides parents through the **Hessen Elterngeld application*
 
 ```bash
 npm install
-# .env.local must contain OPENROUTER_API_KEY=...
+# .env.local must contain:
+#   OPENROUTER_API_KEY=...
+#   ELTERNPILOT_ADMIN_PASSWORD=...   (password for the admin area, e.g. admin)
 npx tsx --env-file=.env.local scripts/ingest.ts   # build the public RAG index (≈ $0.002, already committed in rag/public)
 npm run dev                                       # http://localhost:3000
 ```
 
-Log in with any name and password (demo login – the name selects your saved data), then click **Load demo family** to fill in a fictional family and try every feature.
+Log in with any name and password (demo login – the name selects your saved data), then click **Load demo family** to fill in a fictional family and try the application. Click **🛠️ Admin** (top right) and enter the admin password to see how the AI system works and to change its models.
 
 ## What's inside
+
+After login you see the user tabs. The admin tabs appear after clicking **🛠️ Admin** (top right) and entering the admin password; **🔓 Exit admin** or logging out hides them again. The password is `ELTERNPILOT_ADMIN_PASSWORD` in `.env.local` (for example `ELTERNPILOT_ADMIN_PASSWORD=admin`); without that variable the admin area cannot be opened. The password is checked on the server; it hides the admin tabs and protects saving the settings, while the read-only API routes behind the other admin tabs are not locked.
+
+**User tabs**
 
 | Tab | What you see |
 |---|---|
@@ -23,12 +29,18 @@ Log in with any name and password (demo login – the name selects your saved da
 | Month planner | Section 10 for both parents: BEG / ElterngeldPlus / partnership bonus per month of life, live checks against the BEEG rules, an estimate, an optimiser and a deadline warning. |
 | Documents | A checklist built from your answers. Uploads are read by a vision model with structured output and turned into suggestions you accept or reject. |
 | Review & PDF | Rule checks, an AI review (RAG + structured output) and **one filled official PDF per applying parent**. |
+| My data | Your private store (answers, memory, uploads), kept separate from public knowledge. Delete everything with one click. |
+
+**Admin tabs** (password)
+
+| Tab | What you see |
+|---|---|
 | Knowledge (RAG) | Sources, chunks (with translation), a search playground with score breakdown, and an evaluation (hit rate, MRR, LLM-as-judge). |
 | Agent trace | Every LLM call, tool call, retrieval, token count and cost, with explanations. |
 | Metrics | Online metrics from your chat runs: volume, cost, time to first token, cost and quality per model route, LLM-as-judge verdicts, 👍/👎 feedback, a judge-vs-human agreement matrix, tool usage and security events. |
 | Security | The prompt-injection defense layers, a scanner playground with example attacks, and the web pages that were quarantined. |
-| My data | Your private store (answers, memory, uploads), kept separate from public knowledge. Delete everything with one click. |
 | How it works | The AI concepts, each linked to where you can see it working. |
+| Settings | Choose the main, fast, strong and evaluation model from a fixed list (`lib/models.ts`, with current OpenRouter prices), set the chat temperature, answer length and tool rounds, and switch automatic routing and the answer check on or off. |
 
 ## Architecture
 
@@ -39,15 +51,20 @@ Log in with any name and password (demo login – the name selects your saved da
 - `lib/security/injection.ts`: prompt-injection defense. It combines heuristics, an LLM classifier, `<untrusted_data>` spotlighting, quarantine of web pages, retrieved chunks and uploads, and an output guard for links. `exampledocs/security/` contains test documents with planted attacks.
 - `lib/privacy/pii.ts`: reversible pseudonymisation. Personal data (names, dates of birth, street, IBAN, tax ID, insurance number, e-mail, phone) is replaced with placeholders such as `[NAME_1]` in everything sent to an LLM or embedding API: chat, history, tool results, judge, AI review, text documents, the injection classifier and private-memory embeddings. The real values are put back in the streamed answer, in local tool calls and in results. Photos of documents are sent unchanged. Switch it off with `ELTERNPILOT_PSEUDONYMIZE=0` to compare.
 - `lib/metrics.ts`: online metrics computed from the trace log, including user feedback (`/api/feedback`).
-- `lib/store/user.ts`, `lib/store/session.ts`: private local data per demo login in `.data/users/<name>/` (git-ignored): state (incl. current step), memory vectors, uploads, traces. The login accepts any name and password (demonstration only).
+- `lib/store/user.ts`, `lib/store/session.ts`: private local data per demo login in `.data/users/<name>/` (git-ignored): state (incl. current step), memory vectors, uploads, traces. The login accepts any name and password (demonstration only). `session.ts` also holds the admin password check: `/api/admin` compares the entered password with `ELTERNPILOT_ADMIN_PASSWORD` on the server and sets a session cookie; logging out or **Exit admin** removes it.
+- `lib/settings.ts`, `lib/models.ts`: the admin settings (saved app-wide in `.data/settings.json`) and the fixed list of models the admin can choose from. `/api/settings` reads them for everyone and saves them only for admins.
 
-Models (cheap on OpenRouter):
-- `anthropic/claude-haiku-5.5` for extraction, review and the standard agent route.
+Default models (cheap on OpenRouter):
+- `anthropic/claude-haiku-5.5` for extraction, review and the standard agent route (the "main model").
 - Model routing (`lib/agent/router.ts`) uses a semantic router over example questions. Simple questions go to `deepseek/deepseek-v4.1-flash-1017` (fast route) and complex multi-step planning goes to `anthropic/claude-sonnet-5.5` (strong route, about 20× the price). You can also pick the route by hand in the chat panel.
 - `baai/bge-m3` for embeddings.
-- `openai/gpt-6-luna` for the answer judge and the injection classifier. It is deliberately from a different vendor than the agent.
+- `openai/gpt-6-luna` for the answer judge (the "evaluation model") and the injection classifier. It is deliberately from a different vendor than the agent. The evaluation model also grades the answer eval in the Knowledge tab.
 
-Override them with `ELTERNPILOT_AGENT_MODEL`, `ELTERNPILOT_FAST_MODEL`, `ELTERNPILOT_STRONG_MODEL`, `ELTERNPILOT_JUDGE_MODEL`, `ELTERNPILOT_GUARD_MODEL` and similar variables. A typical chat answer costs about $0.002.
+The main, fast, strong and evaluation (judge) model, the chat temperature and the agent limits can be changed at runtime in **Admin → ⚙️ Settings** (`lib/settings.ts`, `lib/models.ts`, `/api/settings`). The settings are saved app-wide in `.data/settings.json`, need the admin password to change, apply to every user from the next message and win over the environment variables below, which only set the defaults. Temperature only affects models that accept it (the page shows which do).
+
+The selectable models are the rows in `lib/models.ts`; add a row to offer another one. Prices and capabilities are refreshed from OpenRouter's public model list. A model only works if your OpenRouter account allows it: with a zero-data-retention guardrail, models without a compliant endpoint are refused (the file lists the ones left out for that reason). The vision, helper, injection-classifier and embedding models are not changeable in the Settings tab; changing the embedding model means re-embedding the knowledge base with `scripts/ingest.ts`.
+
+Set the defaults with `ELTERNPILOT_AGENT_MODEL`, `ELTERNPILOT_FAST_MODEL`, `ELTERNPILOT_STRONG_MODEL`, `ELTERNPILOT_JUDGE_MODEL`, `ELTERNPILOT_GUARD_MODEL` and similar variables. A typical chat answer costs about $0.002.
 
 ## Scripts
 

@@ -5,12 +5,13 @@
 //   strong   – multi-step planning, optimisation, edge cases → most capable (and expensive) model
 // It costs one embedding call (~$0.00001, ~200 ms) instead of an LLM call. Rules handle what similarity
 // cannot see (manual override, web research, very long messages), and when the router is unsure it escalates.
-import { MODELS } from "../config";
 import { dot, embed } from "../rag/embed";
+import type { AdminSettings } from "../settings";
 
 export type Route = "fast" | "standard" | "strong";
 export const ROUTES: Route[] = ["fast", "standard", "strong"];
-export const ROUTE_MODEL: Record<Route, string> = { fast: MODELS.fast, standard: MODELS.agent, strong: MODELS.strong };
+/** Which model serves each route – chosen in Admin → Settings (lib/settings.ts). "standard" is the main model. */
+export const routeModels = (s: AdminSettings): Record<Route, string> => ({ fast: s.fastModel, standard: s.mainModel, strong: s.strongModel });
 
 const EXAMPLES: Record<Route, string[]> = {
   fast: [
@@ -77,11 +78,15 @@ export interface RouteDecision {
 const rank = (r: Route) => ROUTES.indexOf(r);
 const atLeast = (r: Route, min: Route): Route => (rank(r) < rank(min) ? min : r);
 
-export async function routeMessage(message: string, opts: { override?: string; allowWeb?: boolean } = {}): Promise<RouteDecision> {
+export async function routeMessage(message: string, opts: { models: Record<Route, string>; auto?: boolean; override?: string; allowWeb?: boolean }): Promise<RouteDecision> {
   const t0 = Date.now();
+  const ROUTE_MODEL = opts.models;
   if (opts.override && (ROUTES as string[]).includes(opts.override)) {
     const r = opts.override as Route;
     return { route: r, model: ROUTE_MODEL[r], reason: "chosen manually in the chat panel", scores: { fast: 0, standard: 0, strong: 0 }, margin: 0, override: r, ms: 0, cost: 0 };
+  }
+  if (opts.auto === false) {
+    return { route: "standard", model: ROUTE_MODEL.standard, reason: "automatic routing is switched off (Admin → Settings) → main model", scores: { fast: 0, standard: 0, strong: 0 }, margin: 0, ms: 0, cost: 0 };
   }
   const ex = await examples();
   const q = await embed([message.slice(0, 2000)]);

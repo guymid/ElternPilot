@@ -89,6 +89,7 @@ function EventCard({ e }: { e: TraceEvent }) {
           <>
             <div className="text-sm">
               “{String(e.message)}” · model <code>{String(e.model)}</code>
+              {typeof e.temperature === "number" ? <span className="text-xs text-zinc-500"> · temperature {e.temperature} · max {String(e.maxOutputTokens)} output tokens</span> : null}
             </div>
             {e.sentMessage ? <div className="text-xs text-zinc-500">sent to the model as: “{String(e.sentMessage)}”</div> : null}
             {Array.isArray(e.tools) && <div className="mt-1 text-xs text-zinc-500">Tools offered: {(e.tools as string[]).join(", ")}</div>}
