@@ -5,6 +5,8 @@ import { MODELS, OPENROUTER_BASE, apiKey, LIMITS } from "./config";
 const PRICES: Record<string, [number, number]> = {
   "anthropic/claude-haiku-5.5": [0.1, 0.5],
   "openai/gpt-6-luna": [0.1, 0.5],
+  "deepseek/deepseek-v4.1-flash-1017": [0.036, 0.5],
+  "anthropic/claude-sonnet-5.5": [2, 10],
   "baai/bge-m3": [0.01, 0],
 };
 
@@ -14,15 +16,19 @@ export function costOf(model: string, input: number, output: number): number {
 }
 
 export function chatModel(opts: { model?: string; maxTokens?: number; temperature?: number; reasoningTokens?: number } = {}) {
+  const reasoning = opts.reasoningTokens ?? 512;
   return new ChatOpenAI({
     model: opts.model ?? MODELS.agent,
     apiKey: apiKey(),
     temperature: opts.temperature ?? 0.2,
-    maxTokens: opts.maxTokens ?? LIMITS.maxOutputTokens,
+    // max_tokens counts hidden reasoning tokens TOO. Without this allowance a model that thinks a lot (Sonnet used
+    // ~600 of 1,200) has little or nothing left for the visible answer, which then ends mid-sentence or is empty.
+    // The reasoning cap is soft, so the allowance is 1.5× the cap.
+    maxTokens: (opts.maxTokens ?? LIMITS.maxOutputTokens) + Math.ceil(reasoning * 1.5),
     maxRetries: 1,
     timeout: 90_000,
     // OpenRouter: cap hidden "thinking" tokens so structured answers are not cut off (and cost stays low)
-    modelKwargs: { reasoning: { max_tokens: opts.reasoningTokens ?? 512 } },
+    modelKwargs: { reasoning: { max_tokens: reasoning } },
     configuration: {
       baseURL: OPENROUTER_BASE,
       defaultHeaders: { "X-Title": "ElternPilot (learning project)" },

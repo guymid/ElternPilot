@@ -55,7 +55,11 @@ export function Metrics({ goTab }: { goTab: (t: string) => void }) {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <Tile label="Chat answers" value={String(m.totals.runs)} sub={`${m.totals.avgLlmCalls.toFixed(1)} LLM calls · ${m.totals.avgTools.toFixed(1)} tools each`} />
             <Tile label="Cost per answer" value={fmtUSD(m.totals.avgCost)} sub={`total ${fmtUSD(m.totals.cost)} incl. judge`} />
-            <Tile label="Latency p50 / p95" value={`${sec(m.totals.p50Ms)}`} sub={`p95 ${sec(m.totals.p95Ms)} until the answer`} />
+            {m.streaming.runs > 0 ? (
+              <Tile label="Answer visible after (p50)" value={sec(m.streaming.ttftP50)} sub={`complete after ${sec(m.streaming.totalP50)} · streaming`} />
+            ) : (
+              <Tile label="Latency p50 / p95" value={`${sec(m.totals.p50Ms)}`} sub={`p95 ${sec(m.totals.p95Ms)} until the answer`} />
+            )}
             <Tile label="Grounded (judge)" value={judged ? pct(m.judge.grounded / judged) : "–"} sub={`of ${judged} judged answers`} />
             <Tile label="Feedback rate" value={pct(m.feedback.rate)} sub={`👍 ${m.feedback.up} · 👎 ${m.feedback.down}`} />
             <Tile label="Judge ↔ human agreement" value={m.agreement.n ? pct(m.agreement.rate) : "–"} sub={m.agreement.n ? `${m.agreement.agree} of ${m.agreement.n} rated answers` : "rate some judged answers"} />
@@ -88,6 +92,51 @@ export function Metrics({ goTab }: { goTab: (t: string) => void }) {
               <DailyBars daily={m.daily} />
             </Card>
           </div>
+
+          <Card>
+            <h3 className="font-semibold">🧭 Model routing</h3>
+            <p className="mb-2 text-xs text-zinc-500">
+              A semantic router sends simple questions to a cheap model and complex planning to a strong one. Compare cost <b>and</b> quality per route – a cheap route is only a win if its judge and 👍 rates hold up.
+              {m.routing.routedRuns > 0 && (
+                <>
+                  {" "}
+                  Across {m.routing.routedRuns} routed answers, routing {m.routing.saving >= 0 ? "saved" : "cost an extra"} <b>{fmtUSD(Math.abs(m.routing.saving))}</b> compared with always using the standard model ({fmtUSD(m.routing.baselineCost)}).
+                </>
+              )}
+            </p>
+            {m.routing.routes.length === 0 ? (
+              <div className="text-sm text-zinc-500">No routed answers yet.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-left text-zinc-500">
+                    <tr>
+                      <th className="py-1 pr-2 font-medium">Route</th>
+                      <th className="pr-2 font-medium">Model</th>
+                      <th className="pr-2 text-right font-medium">Answers</th>
+                      <th className="pr-2 text-right font-medium">Avg cost</th>
+                      <th className="pr-2 text-right font-medium">Grounded (judge)</th>
+                      <th className="text-right font-medium">👍 / 👎</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {m.routing.routes.map((r) => (
+                      <tr key={r.route} className="border-t border-zinc-100 dark:border-zinc-800">
+                        <td className="py-1 pr-2 font-medium">{r.route === "fast" ? "⚡ fast" : r.route === "strong" ? "🧠 strong" : "⚖️ standard"}</td>
+                        <td className="pr-2 font-mono text-[11px]">{r.models.map((x) => x.split("/").pop()).join(", ")}</td>
+                        <td className="pr-2 text-right tabular-nums">{r.runs}</td>
+                        <td className="pr-2 text-right tabular-nums">{fmtUSD(r.avgCost)}</td>
+                        <td className="pr-2 text-right tabular-nums">{r.judged ? `${pct(r.grounded / r.judged)} of ${r.judged}` : "–"}</td>
+                        <td className="text-right tabular-nums">
+                          {r.up} / {r.down}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
 
           <Card>
             <h3 className="font-semibold">🛡️ Security events</h3>

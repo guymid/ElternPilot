@@ -45,6 +45,9 @@ export interface ChatMsg {
   content: string;
   runId?: string;
   citations?: Record<string, { title: string; url: string; kind: string; section?: string }>;
+  /** Model routing (lib/agent/router.ts): which route/model produced this answer. */
+  route?: "fast" | "standard" | "strong";
+  model?: string;
   /** LLM-as-judge verdict on an assistant answer (see lib/agent/judge.ts). */
   judge?: {
     verdict: "grounded" | "partly" | "unsupported";

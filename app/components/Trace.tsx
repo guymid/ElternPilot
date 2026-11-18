@@ -17,6 +17,7 @@ const EXPLAIN: Record<string, [string, string]> = {
   review: ["✅ AI review", "Rules engine + retrieved sources + LLM with structured output."],
   judge_start: ["⚖️ Judge started", "The answer is already shown. A second model from a different vendor now checks it against the evidence of this run: retrieved chunks, tool results and known form answers."],
   judge: ["⚖️ LLM-as-judge", "The judge lists claims that are unsupported, contradicted or wrongly cited. Answers with no factual content are skipped to save cost. The verdict appears under the chat answer."],
+  route: ["🧭 Model routing", "A semantic router embedded the question and compared it with example questions for each route: fast (cheap model for navigation/definitions), standard (default), strong (expensive model for multi-step planning). Uncertain cases are escalated; if a model fails, the call falls back to standard."],
   security: ["🛡️ Security (prompt injection)", "Untrusted text (web page, document, retrieved chunk) contained instructions aimed at the AI, or the answer contained a link to an unknown domain. It was blocked, dropped or removed before it could do harm."],
   feedback: ["🗳️ User feedback", "The user rated this answer. Ratings are compared with the LLM-as-judge verdict in the Metrics tab."],
   final: ["🏁 Final answer", "The final text, the sources it cites, total tokens and cost of this run."],
@@ -96,7 +97,9 @@ function EventCard({ e }: { e: TraceEvent }) {
         return (
           <>
             <div className="text-xs text-zinc-500">
-              round {String(e.round)} · {String(e.inputTokens)} in / {String(e.outputTokens)} out tokens · {String(e.ms)} ms · {fmtUSD(Number(e.cost))} · {String(e.messagesSent)} messages sent
+              round {String(e.round)}
+              {e.model ? <> · <code>{String(e.model)}</code></> : null} · {String(e.inputTokens)} in / {String(e.outputTokens)} out tokens · {String(e.ms)} ms
+              {e.ttftMs !== undefined ? ` (first token after ${String(e.ttftMs)} ms)` : ""} · {fmtUSD(Number(e.cost))} · {String(e.messagesSent)} messages sent
             </div>
             {(e.toolCalls as { name: string; args: unknown }[]).length ? (
               <div className="mt-1 text-sm">
@@ -153,6 +156,40 @@ function EventCard({ e }: { e: TraceEvent }) {
             </table>
           </>
         );
+      case "route": {
+        if (e.fallback)
+          return (
+            <div className="text-sm">
+              ↪ fallback from <b>{String(e.from)}</b> to <b>{String(e.to)}</b> (<code>{String(e.model)}</code>) – {String(e.reason)}
+            </div>
+          );
+        const scores = (e.scores ?? {}) as Record<string, number>;
+        const max = Math.max(0.0001, ...Object.values(scores));
+        return (
+          <>
+            <div className="text-sm">
+              route <b>{String(e.route)}</b> → <code>{String(e.model)}</code>
+              <span className="text-xs text-zinc-500">
+                {" "}
+                · {String(e.reason)} · {String(e.ms)} ms · {fmtUSD(Number(e.cost ?? 0))}
+              </span>
+            </div>
+            {!e.override && (
+              <div className="mt-1 space-y-0.5">
+                {Object.entries(scores).map(([r, v]) => (
+                  <div key={r} className="grid grid-cols-[5rem_1fr_3rem] items-center gap-2 text-xs" title={`mean similarity to the 3 closest ${r} examples`}>
+                    <span>{r}</span>
+                    <div className="h-2 rounded-r bg-zinc-100 dark:bg-zinc-800">
+                      <div className={`h-full rounded-r ${r === e.route ? "bg-teal-600" : "bg-zinc-400"}`} style={{ width: `${(v / max) * 100}%` }} />
+                    </div>
+                    <span className="text-right tabular-nums">{v.toFixed(3)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        );
+      }
       case "feedback":
         return (
           <div className="text-sm">
@@ -225,6 +262,9 @@ function EventCard({ e }: { e: TraceEvent }) {
             <div className="text-xs text-zinc-500">
               {e.tokensIn !== undefined ? `${String(e.tokensIn)} in / ${String(e.tokensOut)} out tokens · ` : ""}
               {fmtUSD(Number(e.cost))} · {((Number(e.ms) || 0) / 1000).toFixed(1)} s
+              {e.ttftMs !== undefined ? ` · answer visible after ${(Number(e.ttftMs) / 1000).toFixed(1)} s (streaming)` : ""}
+              {e.route ? ` · route ${String(e.route)}` : ""}
+              {e.baselineCost !== undefined && Math.abs(Number(e.baselineCost) - Number(e.cost)) > 0.00001 ? ` · on the standard model: ${fmtUSD(Number(e.baselineCost))}` : ""}
             </div>
             <div className="mt-1">
               <Markdown text={String(e.text ?? "")} citations={(e.citations ?? {}) as Record<string, Citation>} />

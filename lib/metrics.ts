@@ -22,6 +22,10 @@ export interface RunRow {
   feedback?: "up" | "down";
   comment?: string;
   securityEvents: number;
+  route?: string;
+  model?: string;
+  ttftMs?: number;
+  baselineCost: number;
 }
 
 const pct = (sorted: number[], p: number) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))] : 0);
@@ -65,6 +69,10 @@ export async function computeMetrics() {
       feedback: fb ? (fb.rating as "up" | "down") : undefined,
       comment: fb?.comment ? String(fb.comment) : undefined,
       securityEvents: es.filter((e) => e.type === "security").length,
+      route: fin.route ? String(fin.route) : undefined,
+      model: fin.model ? String(fin.model) : undefined,
+      ttftMs: fin.ttftMs !== undefined ? Number(fin.ttftMs) : undefined,
+      baselineCost: (fin.baselineCost !== undefined ? Number(fin.baselineCost) : Number(fin.cost ?? 0)) + Number(j?.cost ?? 0),
     });
   }
   rows.sort((a, b) => b.at.localeCompare(a.at));
@@ -103,6 +111,26 @@ export async function computeMetrics() {
     days.set(d, x);
   }
 
+  // Model routing: volume, cost and quality per route – does the cheap model hurt quality?
+  const routes: Record<string, { route: string; models: string[]; runs: number; cost: number; avgCost: number; judged: number; grounded: number; up: number; down: number }> = {};
+  for (const r of rows) {
+    if (!r.route) continue;
+    const x = (routes[r.route] ??= { route: r.route, models: [], runs: 0, cost: 0, avgCost: 0, judged: 0, grounded: 0, up: 0, down: 0 });
+    x.runs++;
+    x.cost += r.cost;
+    if (r.model && !x.models.includes(r.model)) x.models.push(r.model);
+    if (r.judge === "grounded" || r.judge === "partly" || r.judge === "unsupported") x.judged++;
+    if (r.judge === "grounded") x.grounded++;
+    if (r.feedback === "up") x.up++;
+    if (r.feedback === "down") x.down++;
+  }
+  for (const x of Object.values(routes)) x.avgCost = x.cost / x.runs;
+  const routed = rows.filter((r) => r.route);
+  const saving = routed.reduce((s, r) => s + (r.baselineCost - r.cost), 0);
+  // Streaming: time until the answer starts appearing vs. until it is complete
+  const ttft = rows.filter((r) => r.ttftMs !== undefined).map((r) => r.ttftMs!).sort((a, b) => a - b);
+  const streamedTotal = rows.filter((r) => r.ttftMs !== undefined).map((r) => r.ms).sort((a, b) => a - b);
+
   const quarantine = await readQuarantine();
   const byStage: Record<string, number> = {};
   for (const s of securityRecent) byStage[s.stage] = (byStage[s.stage] ?? 0) + 1;
@@ -115,6 +143,8 @@ export async function computeMetrics() {
     agreement: { matrix, n: both, agree, rate: both ? agree / both : 0 },
     tools: [...toolCount.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     daily: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-30),
+    routing: { routes: ["fast", "standard", "strong"].filter((r) => routes[r]).map((r) => routes[r]), routedRuns: routed.length, saving, baselineCost: routed.reduce((s, r) => s + r.baselineCost, 0) },
+    streaming: { runs: ttft.length, ttftP50: pct(ttft, 50), ttftP95: pct(ttft, 95), totalP50: pct(streamedTotal, 50) },
     security: { total: securityRecent.length, byStage, recent: securityRecent.slice(0, 20), quarantinedPages: quarantine.length },
     runs: rows.slice(0, 200),
   };

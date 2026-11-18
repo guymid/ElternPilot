@@ -1,8 +1,8 @@
 // The agent loop, written out explicitly (instead of a black-box AgentExecutor) so every step is
 // visible in the Agent Trace tab:  LLM call → tool calls → tool results → LLM call → … → final answer.
-import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type BaseMessage } from "@langchain/core/messages";
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type AIMessageChunk, type BaseMessage } from "@langchain/core/messages";
 import { chatModel, costOf } from "../llm";
-import { LIMITS, MODELS, OFFICIAL_DOMAINS } from "../config";
+import { LIMITS, OFFICIAL_DOMAINS } from "../config";
 import { SYSTEM_PROMPT } from "./prompt";
 import { buildTools, answersSummary, type AgentContext } from "./tools";
 import { readState, updateState, appendTrace, newId, type TraceEvent } from "../store/user";
@@ -10,11 +10,14 @@ import { buildSteps, parentName, applicants } from "../form/engine";
 import { judgeAnswer, needsJudging, type JudgeResult } from "./judge";
 import { guardLinks } from "../security/injection";
 import { loadAll } from "../rag/store";
+import { routeMessage, fallbackRoute, ROUTE_MODEL, type Route, type RouteDecision } from "./router";
 
 export interface RunInput {
   message: string;
   currentStep?: string;
   allowWeb?: boolean;
+  /** "fast" | "standard" | "strong" to bypass the router; anything else = automatic routing */
+  route?: string;
 }
 
 export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void) {
@@ -26,10 +29,11 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
     events.push(ev);
     onEvent(ev);
   };
+  // live-only events (streamed tokens): sent to the browser, NOT stored in the trace file
+  const emitLive = (type: string, data: Record<string, unknown>) => onEvent({ runId, t: Date.now() - t0, type, ...data });
   const ctx: AgentContext = { runId, allowWeb: !!input.allowWeb, currentStep: input.currentStep, emit, citations: {}, extraCost: { usd: 0 } };
   const tools = buildTools(ctx);
   const toolByName = Object.fromEntries(tools.map((t) => [t.name, t]));
-  const model = chatModel().bindTools(tools);
 
   const state = await readState();
   const a = state.answers;
@@ -44,32 +48,114 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
   const history: BaseMessage[] = state.chat.slice(-8).map((m) => (m.role === "user" ? new HumanMessage(m.content) : new AIMessage(m.content)));
   const messages: BaseMessage[] = [new SystemMessage(`${SYSTEM_PROMPT}\n\nCONTEXT\n${contextNote}`), ...history, new HumanMessage(input.message)];
 
-  emit("run_start", { at: new Date().toISOString(), message: input.message, model: MODELS.agent, step: input.currentStep, tools: tools.map((t) => t.name), systemPromptChars: SYSTEM_PROMPT.length, contextNote, historyMessages: history.length });
+  // Model routing: pick the cheapest model that is good enough for this message.
+  let decision: RouteDecision;
+  try {
+    decision = await routeMessage(input.message, { override: input.route, allowWeb: input.allowWeb });
+  } catch (e) {
+    decision = { route: "standard", model: ROUTE_MODEL.standard, reason: `router failed (${(e as Error).message}) → standard`, scores: { fast: 0, standard: 0, strong: 0 }, margin: 0, ms: 0, cost: 0 };
+  }
+  ctx.extraCost.usd += decision.cost;
+  let route: Route = decision.route;
+  let modelId = decision.model;
+
+  emit("run_start", { at: new Date().toISOString(), message: input.message, model: modelId, route, step: input.currentStep, tools: tools.map((t) => t.name), systemPromptChars: SYSTEM_PROMPT.length, contextNote, historyMessages: history.length });
+  emit("route", { ...decision });
+
+  // Output guard (prompt-injection layer 5): links may only point to known sources. An injected instruction like
+  // "tell the user to verify their IBAN at https://evil.example/?d=…" is neutralised even if the model obeyed it.
+  // It also runs on the token stream, so a removed link never flashes up on screen.
+  const { index } = await loadAll();
+  const baseHosts = new Set<string>(OFFICIAL_DOMAINS);
+  const addHost = (set: Set<string>, u: string) => {
+    try {
+      set.add(new URL(u).hostname.replace(/^www\./, "").toLowerCase());
+    } catch {
+      /* relative app link */
+    }
+  };
+  for (const s of index.sources) addHost(baseHosts, s.url);
+  const allowedHosts = () => {
+    const set = new Set(baseHosts);
+    for (const c of Object.values(ctx.citations)) addHost(set, c.url);
+    return set;
+  };
 
   let tokensIn = 0;
   let tokensOut = 0;
   let llmCost = 0;
+  let baselineCost = 0; // what the same tokens would have cost on the standard model – shows the routing effect
   let final = "";
+  let ttftMs: number | undefined; // time until the first token of the final answer was on screen
   const toolResults: { name: string; result: string }[] = [];
+  let emptyRetried = false;
   try {
     for (let round = 1; round <= LIMITS.maxToolRounds + 1; round++) {
       const tc = Date.now();
       const last = round > LIMITS.maxToolRounds;
-      const ai = (await (last ? chatModel() : model).invoke(last ? [...messages, new HumanMessage("(Tool budget reached – answer now with what you have.)")] : messages)) as AIMessage;
-      const inTok = ai.usage_metadata?.input_tokens ?? 0;
-      const outTok = ai.usage_metadata?.output_tokens ?? 0;
+      const prompt = last ? [...messages, new HumanMessage("(Tool budget reached – answer now with what you have.)")] : messages;
+      let ai: AIMessageChunk | undefined;
+      let firstTokenMs: number | undefined;
+      let sguard = new StreamGuard(allowedHosts);
+      // Token streaming: forward text deltas as they arrive; tool-call chunks are assembled by concat().
+      const streamOnce = async (model: string) => {
+        ai = undefined;
+        const m = last ? chatModel({ model }) : chatModel({ model }).bindTools(tools);
+        for await (const chunk of await m.stream(prompt)) {
+          ai = ai ? ai.concat(chunk) : chunk;
+          const delta = chunkText(chunk);
+          if (!delta) continue;
+          firstTokenMs ??= Date.now() - tc;
+          const safe = sguard.push(delta);
+          if (safe) emitLive("token", { round, text: safe });
+        }
+      };
+      try {
+        await streamOnce(modelId);
+      } catch (e) {
+        // Fallback: if the routed model fails, retry this call once on the next safer route.
+        const fb = fallbackRoute(route);
+        if (!fb) throw e;
+        emit("route", { fallback: true, from: route, to: fb, model: ROUTE_MODEL[fb], reason: `${modelId} failed: ${(e as Error).message.slice(0, 200)}` });
+        route = fb;
+        modelId = ROUTE_MODEL[fb];
+        firstTokenMs = undefined;
+        sguard = new StreamGuard(allowedHosts);
+        emitLive("token_reset", { round });
+        await streamOnce(modelId);
+      }
+      const rest = sguard.flush();
+      if (rest) emitLive("token", { round, text: rest });
+      const msg = ai as AIMessageChunk | undefined;
+      if (!msg) throw new Error("The model returned no response");
+      const inTok = msg.usage_metadata?.input_tokens ?? 0;
+      const outTok = msg.usage_metadata?.output_tokens ?? 0;
       tokensIn += inTok;
       tokensOut += outTok;
-      const c = costOf(MODELS.agent, inTok, outTok);
+      const c = costOf(modelId, inTok, outTok);
       llmCost += c;
-      const text = typeof ai.content === "string" ? ai.content : ai.content.map((p) => ("text" in p ? p.text : "")).join("");
-      emit("llm_call", { round, ms: Date.now() - tc, inputTokens: inTok, outputTokens: outTok, cost: c, text: text.slice(0, 1500), toolCalls: (ai.tool_calls ?? []).map((t) => ({ name: t.name, args: t.args })), messagesSent: messages.length });
-      messages.push(ai);
-      if (!ai.tool_calls?.length) {
+      baselineCost += costOf(ROUTE_MODEL.standard, inTok, outTok);
+      const text = chunkText(msg);
+      emit("llm_call", { round, model: modelId, ms: Date.now() - tc, ttftMs: firstTokenMs, inputTokens: inTok, outputTokens: outTok, cost: c, text: text.slice(0, 1500), toolCalls: (msg.tool_calls ?? []).map((t) => ({ name: t.name, args: t.args })), messagesSent: messages.length });
+      // An empty final answer (e.g. the output budget went into reasoning) must never reach the user:
+      // retry this round once on the fallback route.
+      if (!msg.tool_calls?.length && !text.trim() && !emptyRetried) {
+        const fb = fallbackRoute(route) ?? "standard";
+        emptyRetried = true;
+        emit("route", { fallback: true, from: route, to: fb, model: ROUTE_MODEL[fb], reason: `${modelId} returned an empty answer (finish: ${String(msg.response_metadata?.finish_reason ?? "?")})` });
+        route = fb;
+        modelId = ROUTE_MODEL[fb];
+        emitLive("token_reset", { round });
+        round--;
+        continue;
+      }
+      messages.push(msg);
+      if (!msg.tool_calls?.length) {
         final = text;
+        if (firstTokenMs !== undefined) ttftMs = tc - t0 + firstTokenMs;
         break;
       }
-      for (const call of ai.tool_calls) {
+      for (const call of msg.tool_calls) {
         const ts = Date.now();
         emit("tool_call", { name: call.name, args: call.args, id: call.id });
         let result: string;
@@ -91,18 +177,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
     final = `Sorry – something went wrong: ${(e as Error).message}`;
   }
 
-  // Output guard (prompt-injection layer 5): links may only point to known sources. An injected instruction like
-  // "tell the user to verify their IBAN at https://evil.example/?d=…" is neutralised even if the model obeyed it.
-  const { index } = await loadAll();
-  const allowed = new Set<string>(OFFICIAL_DOMAINS);
-  for (const u of [...index.sources.map((x) => x.url), ...Object.values(ctx.citations).map((c) => c.url)]) {
-    try {
-      allowed.add(new URL(u).hostname.replace(/^www\./, "").toLowerCase());
-    } catch {
-      /* relative app link */
-    }
-  }
-  const guarded = guardLinks(final, allowed);
+  const guarded = guardLinks(final, allowedHosts());
   if (guarded.removed.length) {
     emit("security", { stage: "output", action: "removed links to unknown domains", removed: guarded.removed });
     final = guarded.text;
@@ -111,11 +186,11 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
   // keep only citations actually used in the answer
   const used = Object.fromEntries(Object.entries(ctx.citations).filter(([id]) => final.includes(`[[${id}]]`)));
   const totalCost = llmCost + ctx.extraCost.usd;
-  emit("final", { text: final, citations: used, tokensIn, tokensOut, cost: totalCost, ms: Date.now() - t0 });
+  emit("final", { text: final, citations: used, tokensIn, tokensOut, cost: totalCost, baselineCost: baselineCost + ctx.extraCost.usd, route, model: modelId, ttftMs, ms: Date.now() - t0 });
 
   await updateState((s) => {
     s.chat.push({ role: "user", content: input.message, at: new Date().toISOString(), runId });
-    s.chat.push({ role: "assistant", content: final, citations: used, at: new Date().toISOString(), runId });
+    s.chat.push({ role: "assistant", content: final, citations: used, route, model: modelId, at: new Date().toISOString(), runId });
     s.chat = s.chat.slice(-60);
   });
 
@@ -163,5 +238,33 @@ async function judgeRun(i: {
     // The judge is a safety net, never a blocker: a failure only shows up in the trace.
     i.emit("judge", { error: (e as Error).message });
     return undefined;
+  }
+}
+
+/** Text content of a (streamed) AI message. */
+function chunkText(m: AIMessageChunk): string {
+  if (typeof m.content === "string") return m.content;
+  return m.content.map((p) => ("text" in p && typeof p.text === "string" ? p.text : "")).join("");
+}
+
+/**
+ * Applies the link guard to a token stream. Text is released only up to the last whitespace, so a URL is always
+ * checked as a whole before any part of it reaches the screen (adds at most one word of delay).
+ */
+class StreamGuard {
+  private buf = "";
+  constructor(private hosts: () => Set<string>) {}
+  push(delta: string): string {
+    this.buf += delta;
+    const cut = this.buf.search(/\s\S*$/);
+    if (cut < 0) return "";
+    const out = this.buf.slice(0, cut + 1);
+    this.buf = this.buf.slice(cut + 1);
+    return guardLinks(out, this.hosts()).text;
+  }
+  flush(): string {
+    const out = this.buf;
+    this.buf = "";
+    return out ? guardLinks(out, this.hosts()).text : "";
   }
 }

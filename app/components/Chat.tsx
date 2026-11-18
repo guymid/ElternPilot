@@ -40,6 +40,9 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
   const [optimisticUser, setOptimisticUser] = useState<string | null>(null);
   const [allowWeb, setAllowWeb] = useState(false);
   const [lastCost, setLastCost] = useState<number | null>(null);
+  const [routeMode, setRouteMode] = useState<"auto" | "fast" | "standard" | "strong">("auto");
+  // Token streaming: text of the LLM round that is currently being generated.
+  const [stream, setStream] = useState<{ round: number; text: string } | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(false);
   const prevStep = useRef(currentStep);
@@ -61,7 +64,7 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
     setOptimisticUser(text);
     await api.flush();
     try {
-      const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, currentStep, allowWeb }) });
+      const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, currentStep, allowWeb, route: routeMode === "auto" ? undefined : routeMode }) });
       const reader = res.body!.getReader();
       const dec = new TextDecoder();
       let buf = "";
@@ -74,6 +77,18 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
         for (const line of lines) {
           if (!line.trim()) continue;
           const ev = JSON.parse(line) as TraceEvent;
+          // streamed tokens update the answer bubble only (they are not trace events)
+          if (ev.type === "token") {
+            const round = Number(ev.round);
+            setStream((s) => (s && s.round === round ? { round, text: s.text + String(ev.text) } : { round, text: String(ev.text) }));
+            continue;
+          }
+          if (ev.type === "token_reset") {
+            setStream(null);
+            continue;
+          }
+          // a round that ended in tool calls: its preamble text ("Let me check…") gives way to the tool steps
+          if (ev.type === "llm_call" && (ev.toolCalls as unknown[]).length) setStream(null);
           onLiveEvent(ev);
           setLive((l) => [...l, ev]);
           if (ev.type === "ui_action" && ev.action === "navigate") api.setCurrentStep(String(ev.step));
@@ -85,6 +100,7 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
       await api.refresh();
       setOptimisticUser(null);
       setLive([]);
+      setStream(null);
       setBusy(false);
       busyRef.current = false;
     }
@@ -147,7 +163,7 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
             <div key={i} className="mr-4 rounded-xl rounded-bl-sm bg-zinc-100 px-3 py-2 dark:bg-zinc-800">
               <Markdown text={m.content} citations={m.citations} />
               {m.judge && <JudgeBadge j={m.judge} />}
-              {m.runId && <FeedbackBar runId={m.runId} feedback={m.feedback} onSaved={api.refresh} />}
+              {m.runId && <FeedbackBar runId={m.runId} feedback={m.feedback} onSaved={api.refresh} route={m.route} model={m.model} />}
             </div>
           ),
         )}
@@ -160,14 +176,28 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
         )}
         {busy && !liveFinal && (
           <div className="mr-4 space-y-1 rounded-xl border border-dashed border-zinc-300 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-            <div className="animate-pulse font-medium">Thinking…</div>
+            <div className={`font-medium ${stream ? "" : "animate-pulse"}`}>{stream ? "Answering…" : "Thinking…"}</div>
             {live
-              .filter((e) => e.type === "tool_call" || e.type === "llm_call" || e.type === "retrieval")
+              .filter((e) => e.type === "route" || e.type === "tool_call" || e.type === "llm_call" || e.type === "retrieval")
               .map((e, i) => (
                 <div key={i}>
-                  {e.type === "llm_call" ? `🧠 LLM call #${e.round} (${e.inputTokens} → ${e.outputTokens} tokens)` : e.type === "tool_call" ? `🔧 ${TOOL_LABEL[String(e.name)] ?? e.name}` : `📚 ${(e.hits as unknown[]).length} chunks retrieved for “${String(e.query).slice(0, 50)}”`}
+                  {e.type === "route"
+                    ? e.fallback
+                      ? `↪ ${String(e.from)} model failed – retrying on ${String(e.to)}`
+                      : `${ROUTE_LABEL[String(e.route)]?.icon ?? "🧭"} routed to ${ROUTE_LABEL[String(e.route)]?.label ?? e.route} model (${shortModel(String(e.model))})`
+                    : e.type === "llm_call"
+                      ? `🧠 LLM call #${e.round} (${e.inputTokens} → ${e.outputTokens} tokens)`
+                      : e.type === "tool_call"
+                        ? `🔧 ${TOOL_LABEL[String(e.name)] ?? e.name}`
+                        : `📚 ${(e.hits as unknown[]).length} chunks retrieved for “${String(e.query).slice(0, 50)}”`}
                 </div>
               ))}
+          </div>
+        )}
+        {busy && !liveFinal && stream?.text && (
+          <div className="mr-4 rounded-xl rounded-bl-sm bg-zinc-100 px-3 py-2 dark:bg-zinc-800" aria-live="polite">
+            <Markdown text={stream.text} />
+            <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-zinc-400 align-middle" aria-hidden />
           </div>
         )}
         {pending.length > 0 && (
@@ -200,9 +230,18 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
           placeholder="Ask anything, or tell me facts (e.g. “Anna was born on 8 March 1991”)…"
           className="w-full resize-none rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 dark:border-zinc-700 dark:bg-zinc-950"
         />
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <label className="flex items-center gap-1.5 text-[11px] text-zinc-500" title="Lets the agent search the web and add pages to the public knowledge base (costs a little more)">
             <input type="checkbox" checked={allowWeb} onChange={(e) => setAllowWeb(e.target.checked)} /> allow web research
+          </label>
+          <label className="flex items-center gap-1 text-[11px] text-zinc-500" title="Model routing: Auto lets a semantic router pick the cheapest model that fits the question">
+            model
+            <select value={routeMode} onChange={(e) => setRouteMode(e.target.value as typeof routeMode)} className="rounded border border-zinc-300 bg-white px-1 py-0.5 text-[11px] dark:border-zinc-700 dark:bg-zinc-950">
+              <option value="auto">Auto</option>
+              <option value="fast">⚡ Fast</option>
+              <option value="standard">⚖️ Standard</option>
+              <option value="strong">🧠 Strong</option>
+            </select>
           </label>
           {lastCost !== null && <span className="text-[11px] text-zinc-400">last answer {fmtUSD(lastCost)}</span>}
           <Button type="submit" variant="primary" disabled={busy || !input.trim()}>
@@ -215,7 +254,14 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
 }
 
 /** Human feedback on one answer: 👍 / 👎 (+ optional comment). Feeds the Metrics tab (judge vs. human agreement). */
-function FeedbackBar({ runId, feedback, onSaved }: { runId: string; feedback?: ChatMsg["feedback"]; onSaved: () => Promise<unknown> | void }) {
+const ROUTE_LABEL: Record<string, { icon: string; label: string }> = {
+  fast: { icon: "⚡", label: "fast" },
+  standard: { icon: "⚖️", label: "standard" },
+  strong: { icon: "🧠", label: "strong" },
+};
+const shortModel = (m: string) => m.split("/").pop() ?? m;
+
+function FeedbackBar({ runId, feedback, onSaved, route, model }: { runId: string; feedback?: ChatMsg["feedback"]; onSaved: () => Promise<unknown> | void; route?: string; model?: string }) {
   const [open, setOpen] = useState(false);
   const [comment, setComment] = useState(feedback?.comment ?? "");
   const [saving, setSaving] = useState(false);
@@ -240,6 +286,11 @@ function FeedbackBar({ runId, feedback, onSaved }: { runId: string; feedback?: C
           👎
         </button>
         {feedback && !open && <span className="ml-1">Thanks{feedback.comment ? " – comment saved" : ""}.</span>}
+        {route && model && (
+          <span className="ml-auto text-zinc-400" title={`Model routing chose the ${route} route: ${model}`}>
+            {ROUTE_LABEL[route]?.icon} {shortModel(model)}
+          </span>
+        )}
       </div>
       {open && (
         <form

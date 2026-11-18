@@ -4,8 +4,13 @@ import path from "path";
 //  - anthropic/claude-haiku-5.5: $0.10 / $0.50 per 1M tokens, tool calling + vision → agent, extraction, review
 //  - baai/bge-m3: $0.01 per 1M tokens, multilingual (German sources ↔ English questions) → embeddings
 //  - openai/gpt-6-luna: $0.10 / $0.50 per 1M tokens, structured output → judge for chat answers
+//  - deepseek/deepseek-v4.1-flash-1017: $0.036 / $0.50 → "fast" route (simple questions)
+//  - anthropic/claude-sonnet-5.5: $2 / $10 → "strong" route (complex planning, used rarely)
 export const MODELS = {
   agent: process.env.ELTERNPILOT_AGENT_MODEL ?? "anthropic/claude-haiku-5.5",
+  // Model routing (lib/agent/router.ts): simple questions → fast, complex planning → strong, everything else → agent.
+  fast: process.env.ELTERNPILOT_FAST_MODEL ?? "deepseek/deepseek-v4.1-flash-1017",
+  strong: process.env.ELTERNPILOT_STRONG_MODEL ?? "anthropic/claude-sonnet-5.5",
   cheap: process.env.ELTERNPILOT_CHEAP_MODEL ?? "anthropic/claude-haiku-5.5",
   vision: process.env.ELTERNPILOT_VISION_MODEL ?? "anthropic/claude-haiku-5.5",
   embedding: process.env.ELTERNPILOT_EMBED_MODEL ?? "baai/bge-m3",
