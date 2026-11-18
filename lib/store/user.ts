@@ -11,6 +11,7 @@ import { dot, embed } from "../rag/embed";
 import type { Answers, ParentKey } from "../form/types";
 import { applyAutofill, sameValue, type FieldOrigin } from "../form/autofill";
 import { currentUserName, GUEST, userSlug } from "./session";
+import { pseudonymizerFor } from "../privacy/pii";
 
 export interface Proposal {
   id: string;
@@ -229,8 +230,13 @@ export async function listMemory() {
   return (await readMemory()).map(({ vector: _v, ...rest }) => rest);
 }
 
+/** Embeddings are computed by an external API, so the text is pseudonymized first; only the vector is stored for it. */
+async function embedPrivate(text: string) {
+  return embed([pseudonymizerFor((await readState()).answers).pseudonymize(text)]);
+}
+
 export async function remember(text: string, source: string, parent?: ParentKey) {
-  const e = await embed([text]);
+  const e = await embedPrivate(text);
   return withLock(async () => {
     const facts = await readMemory();
     const fact: MemoryFact = { id: newId("mem"), text, source, parent, createdAt: new Date().toISOString(), vector: Array.from(e.vectors[0]) };
@@ -251,7 +257,7 @@ export async function forget(id: string) {
 export async function searchMemory(query: string, k = 5) {
   const facts = await readMemory();
   if (!facts.length) return { hits: [], cost: 0 };
-  const e = await embed([query]);
+  const e = await embedPrivate(query);
   const q = e.vectors[0];
   const hits = facts
     .map((f) => ({ id: f.id, text: f.text, source: f.source, parent: f.parent, score: Math.round(dot(q, Float32Array.from(f.vector)) * 1000) / 1000 }))

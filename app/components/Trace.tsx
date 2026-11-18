@@ -19,6 +19,7 @@ const EXPLAIN: Record<string, [string, string]> = {
   judge: ["⚖️ LLM-as-judge", "The judge lists claims that are unsupported, contradicted or wrongly cited. Answers with no factual content are skipped to save cost. The verdict appears under the chat answer."],
   route: ["🧭 Model routing", "A semantic router embedded the question and compared it with example questions for each route: fast (cheap model for navigation/definitions), standard (default), strong (expensive model for multi-step planning). Uncertain cases are escalated; if a model fails, the call falls back to standard."],
   security: ["🛡️ Security (prompt injection)", "Untrusted text (web page, document, retrieved chunk) contained instructions aimed at the AI, or the answer contained a link to an unknown domain. It was blocked, dropped or removed before it could do harm."],
+  privacy: ["🕶️ Privacy (pseudonymisation)", "Personal data was replaced with placeholders such as [NAME_1] or [IBAN_1] in everything sent to the LLM and embedding providers (message, context, history, tool results, judge evidence). The model answers with placeholders; the server swaps the real values back for the screen and for local tools. This table (the vault) never left the server."],
   feedback: ["🗳️ User feedback", "The user rated this answer. Ratings are compared with the LLM-as-judge verdict in the Metrics tab."],
   final: ["🏁 Final answer", "The final text, the sources it cites, total tokens and cost of this run."],
   error: ["⛔ Error", "Something failed – the agent reports it instead of guessing."],
@@ -89,6 +90,7 @@ function EventCard({ e }: { e: TraceEvent }) {
             <div className="text-sm">
               “{String(e.message)}” · model <code>{String(e.model)}</code>
             </div>
+            {e.sentMessage ? <div className="text-xs text-zinc-500">sent to the model as: “{String(e.sentMessage)}”</div> : null}
             {Array.isArray(e.tools) && <div className="mt-1 text-xs text-zinc-500">Tools offered: {(e.tools as string[]).join(", ")}</div>}
             {e.contextNote ? <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-zinc-50 p-2 text-[11px] dark:bg-zinc-950">{String(e.contextNote)}</pre> : null}
           </>
@@ -116,15 +118,18 @@ function EventCard({ e }: { e: TraceEvent }) {
         );
       case "tool_call":
         return (
-          <pre className="overflow-auto rounded bg-zinc-50 p-2 text-[11px] dark:bg-zinc-950">
-            {String(e.name)}({JSON.stringify(e.args, null, 1)})
-          </pre>
+          <>
+            <pre className="overflow-auto rounded bg-zinc-50 p-2 text-[11px] dark:bg-zinc-950">
+              {String(e.name)}({JSON.stringify(e.args, null, 1)})
+            </pre>
+            {e.executedWith ? <div className="mt-1 text-xs text-zinc-500">run locally with the real values: {JSON.stringify(e.executedWith)}</div> : null}
+          </>
         );
       case "tool_result":
         return (
           <details>
             <summary className="cursor-pointer text-xs text-zinc-500">
-              {String(e.name)} · {String(e.ms)} ms · {String(e.chars)} chars (click to expand)
+              {String(e.name)} · {String(e.ms)} ms · {String(e.chars)} chars{e.pseudonymized ? " · personal data replaced" : ""} (click to expand)
             </summary>
             <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-zinc-50 p-2 text-[11px] dark:bg-zinc-950">{pretty(String(e.result))}</pre>
           </details>
@@ -224,6 +229,32 @@ function EventCard({ e }: { e: TraceEvent }) {
               </div>
             )}
           </div>
+        );
+      }
+      case "privacy": {
+        const ents = (e.entities ?? []) as { placeholder: string; kind: string; value: string; source: string; replaced: number }[];
+        if (!e.enabled) return <div className="text-xs text-zinc-500">switched off (ELTERNPILOT_PSEUDONYMIZE=0) – real values were sent.</div>;
+        const used = ents.filter((x) => x.replaced > 0);
+        return (
+          <>
+            <div className="text-xs text-zinc-500">
+              {String(e.replaced)} replacements · {used.length} of {ents.length} known personal values appeared in text sent to a model
+            </div>
+            {used.length > 0 && (
+              <table className="mt-1 text-xs">
+                <tbody>
+                  {used.map((x) => (
+                    <tr key={x.placeholder} className="border-t border-zinc-100 dark:border-zinc-800">
+                      <td className="py-0.5 pr-3 font-mono">{x.placeholder}</td>
+                      <td className="pr-3">{x.value}</td>
+                      <td className="pr-3 text-zinc-500">{x.source === "detected" ? "found in text" : "from your answers"}</td>
+                      <td className="text-right tabular-nums text-zinc-500">{x.replaced}×</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
         );
       }
       case "judge_start":

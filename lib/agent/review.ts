@@ -11,6 +11,7 @@ import { estimatePlan } from "../form/estimate";
 import { field10 } from "../form/planner";
 import { applicants, parentName } from "../form/engine";
 import type { Answers } from "../form/types";
+import { pseudonymizerFor } from "../privacy/pii";
 
 const schema = z.object({
   findings: z.array(
@@ -40,14 +41,16 @@ export async function aiReview(a: Answers) {
   const est = estimatePlan(a);
   const prompt = `ANSWERS (sensitive values masked):\n${JSON.stringify(answersSummary(a))}\n\nMONTH PLAN (field 10):\n${JSON.stringify(plan)}\n\nESTIMATE: ${JSON.stringify(est.perParent)}\n\nRULE ENGINE FINDINGS (already verified, do not repeat them verbatim):\n${rules.map((r) => `- ${r.level}: ${r.message}`).join("\n") || "none"}\n\nSOURCES:\n${[...hits.values()].map((h) => `[${h.id}] (${h.kind}) ${h.title} – ${h.section ?? ""}\n${h.text}`).join("\n\n")}`;
   const model = chatModel({ maxTokens: 5000, temperature: 0 }).withStructuredOutput(schema, { name: "application_review", includeRaw: true, method: "jsonSchema" });
+  // Names, dates of birth, IDs … go out as placeholders and are put back into the findings (lib/privacy/pii.ts).
+  const pii = pseudonymizerFor(a);
   const res = (await model.invoke([
     new SystemMessage(
       "You review a German Elterngeld application (Hessen) prepared by parents. Find ADDITIONAL risks beyond the rule-engine findings: plausibility problems, missed opportunities to get more Elterngeld (e.g. ElterngeldPlus with part-time work, partner months, sibling bonus, shifting the assessment period), missing documents, typical mistakes reported by other parents. Only use the provided sources for factual claims and cite their ids. Be concrete and concise. Max 6 findings, each detail under 50 words.",
     ),
-    new HumanMessage(prompt),
+    new HumanMessage(pii.pseudonymize(prompt)),
   ])) as { parsed: z.infer<typeof schema>; raw: { usage_metadata?: { input_tokens: number; output_tokens: number } } };
   const u = res.raw.usage_metadata;
   const cost = costOf(MODELS.agent, u?.input_tokens ?? 0, u?.output_tokens ?? 0) + embCost;
   const citations = Object.fromEntries([...hits.values()].map((h) => [h.id, { title: h.title, url: h.url, kind: h.kind, section: h.section }]));
-  return { rules, ai: res.parsed, citations, cost, ms: Date.now() - t0, tokens: u };
+  return { rules, ai: pii.restoreDeep(res.parsed), citations, cost, ms: Date.now() - t0, tokens: u };
 }

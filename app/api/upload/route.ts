@@ -6,6 +6,7 @@ import type { ParentKey } from "@/lib/form/types";
 import { findField } from "@/lib/form/engine";
 import { forgetUpload, normalizeValue } from "@/lib/form/autofill";
 import { heuristicScan, scanText } from "@/lib/security/injection";
+import { pseudonymizerFor } from "@/lib/privacy/pii";
 
 const MAX = 10 * 1024 * 1024;
 
@@ -44,7 +45,10 @@ export async function POST(req: Request) {
     const quotes = ex.aiDirectedInstructions ?? [];
     const h = heuristicScan(result.textPreview);
     if (quotes.length || h.risk !== "none") {
-      const scan = await scanText(quotes.length ? `${quotes.join("\n")}\n---\n${result.textPreview.slice(0, 6000)}` : result.textPreview, `upload:${id}`, { llm: true });
+      // the classifier is an external LLM: personal data goes out as placeholders (lib/privacy/pii.ts)
+      const pii = pseudonymizerFor(state.answers);
+      const sample = quotes.length ? `${quotes.join("\n")}\n---\n${result.textPreview.slice(0, 6000)}` : result.textPreview;
+      const scan = pii.restoreDeep(await scanText(pii.pseudonymize(sample), `upload:${id}`, { llm: true }));
       securityCost = scan.cost;
       const blocked = scan.blocked || (quotes.length > 0 && scan.classifier?.verdict !== "safe");
       upload.security = {
@@ -81,7 +85,7 @@ export async function POST(req: Request) {
   else await updateState((s) => void s.uploads.push(upload));
   await appendTrace([
     { runId, t: 0, type: "run_start", message: `Document upload: ${file.name}`, model: result?.model ?? "-", step: "documents" },
-    { runId, t: Date.now() - t0, type: result ? "extraction" : "error", ...(result ? { model: result.model, inputTokens: result.usage?.input_tokens, outputTokens: result.usage?.output_tokens, cost: result.cost, extraction: result.extraction } : { message: error }) },
+    { runId, t: Date.now() - t0, type: result ? "extraction" : "error", ...(result ? { model: result.model, inputTokens: result.usage?.input_tokens, outputTokens: result.usage?.output_tokens, cost: result.cost, extraction: result.extraction, privacy: result.privacy } : { message: error }) },
     ...(securityEvent ? [{ runId, t: Date.now() - t0, type: "security", ...securityEvent }] : []),
     { runId, t: Date.now() - t0, type: "final", text: result ? (upload.summary ?? result.extraction.summary) : `Extraction failed: ${error}`, cost: (result?.cost ?? 0) + securityCost, ms: Date.now() - t0 },
   ]);

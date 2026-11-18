@@ -11,6 +11,10 @@ import { judgeAnswer, needsJudging, type JudgeResult } from "./judge";
 import { guardLinks } from "../security/injection";
 import { loadAll } from "../rag/store";
 import { routeMessage, fallbackRoute, ROUTE_MODEL, type Route, type RouteDecision } from "./router";
+import { pseudonymizerFor } from "../privacy/pii";
+
+/** Tools whose arguments leave our server (web search, public-index embeddings): they get placeholders, never real values. */
+const OUTBOUND_TOOLS = new Set(["research_web", "search_public_knowledge", "find_office"]);
 
 export interface RunInput {
   message: string;
@@ -45,13 +49,18 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
     `Known answers (sensitive values masked): ${JSON.stringify(answersSummary(a)).slice(0, 2500)}`,
   ].join("\n");
 
-  const history: BaseMessage[] = state.chat.slice(-8).map((m) => (m.role === "user" ? new HumanMessage(m.content) : new AIMessage(m.content)));
-  const messages: BaseMessage[] = [new SystemMessage(`${SYSTEM_PROMPT}\n\nCONTEXT\n${contextNote}`), ...history, new HumanMessage(input.message)];
+  // Privacy: personal data is replaced by placeholders ([NAME_1], [IBAN_1], …) in everything sent to an LLM or an
+  // embedding API, and put back in everything shown to the user. The vault never leaves this process.
+  const pii = pseudonymizerFor(a);
+  const sentMessage = pii.pseudonymize(input.message);
+  const sentContext = pii.pseudonymize(contextNote);
+  const history: BaseMessage[] = state.chat.slice(-8).map((m) => (m.role === "user" ? new HumanMessage(pii.pseudonymize(m.content)) : new AIMessage(pii.pseudonymize(m.content))));
+  const messages: BaseMessage[] = [new SystemMessage(`${SYSTEM_PROMPT}\n\nCONTEXT\n${sentContext}`), ...history, new HumanMessage(sentMessage)];
 
   // Model routing: pick the cheapest model that is good enough for this message.
   let decision: RouteDecision;
   try {
-    decision = await routeMessage(input.message, { override: input.route, allowWeb: input.allowWeb });
+    decision = await routeMessage(sentMessage, { override: input.route, allowWeb: input.allowWeb });
   } catch (e) {
     decision = { route: "standard", model: ROUTE_MODEL.standard, reason: `router failed (${(e as Error).message}) → standard`, scores: { fast: 0, standard: 0, strong: 0 }, margin: 0, ms: 0, cost: 0 };
   }
@@ -59,7 +68,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
   let route: Route = decision.route;
   let modelId = decision.model;
 
-  emit("run_start", { at: new Date().toISOString(), message: input.message, model: modelId, route, step: input.currentStep, tools: tools.map((t) => t.name), systemPromptChars: SYSTEM_PROMPT.length, contextNote, historyMessages: history.length });
+  emit("run_start", { at: new Date().toISOString(), message: input.message, sentMessage: sentMessage !== input.message ? sentMessage : undefined, model: modelId, route, step: input.currentStep, tools: tools.map((t) => t.name), systemPromptChars: SYSTEM_PROMPT.length, contextNote: sentContext, historyMessages: history.length });
   emit("route", { ...decision });
 
   // Output guard (prompt-injection layer 5): links may only point to known sources. An injected instruction like
@@ -86,6 +95,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
   let llmCost = 0;
   let baselineCost = 0; // what the same tokens would have cost on the standard model – shows the routing effect
   let final = "";
+  let finalSent = ""; // the answer as the model wrote it (with placeholders) – what the judge sees
   let ttftMs: number | undefined; // time until the first token of the final answer was on screen
   const toolResults: { name: string; result: string }[] = [];
   let emptyRetried = false;
@@ -96,7 +106,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
       const prompt = last ? [...messages, new HumanMessage("(Tool budget reached – answer now with what you have.)")] : messages;
       let ai: AIMessageChunk | undefined;
       let firstTokenMs: number | undefined;
-      let sguard = new StreamGuard(allowedHosts);
+      let sguard = new StreamGuard(allowedHosts, (t) => pii.restore(t));
       // Token streaming: forward text deltas as they arrive; tool-call chunks are assembled by concat().
       const streamOnce = async (model: string) => {
         ai = undefined;
@@ -120,7 +130,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
         route = fb;
         modelId = ROUTE_MODEL[fb];
         firstTokenMs = undefined;
-        sguard = new StreamGuard(allowedHosts);
+        sguard = new StreamGuard(allowedHosts, (t) => pii.restore(t));
         emitLive("token_reset", { round });
         await streamOnce(modelId);
       }
@@ -151,25 +161,30 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
       }
       messages.push(msg);
       if (!msg.tool_calls?.length) {
-        final = text;
+        finalSent = text;
+        final = pii.restore(text);
         if (firstTokenMs !== undefined) ttftMs = tc - t0 + firstTokenMs;
         break;
       }
       for (const call of msg.tool_calls) {
         const ts = Date.now();
-        emit("tool_call", { name: call.name, args: call.args, id: call.id });
+        // Local tools run with the real values; outbound tools keep the placeholders.
+        const args = OUTBOUND_TOOLS.has(call.name) ? pii.pseudonymizeDeep(call.args) : pii.restoreDeep(call.args);
+        const restored = JSON.stringify(args) !== JSON.stringify(call.args);
+        emit("tool_call", { name: call.name, args: call.args, executedWith: restored ? args : undefined, id: call.id });
         let result: string;
         try {
           const t = toolByName[call.name];
           if (!t) throw new Error(`Unknown tool ${call.name}`);
-          const out = await (t as { invoke: (a: unknown) => Promise<unknown> }).invoke(call.args);
+          const out = await (t as { invoke: (a: unknown) => Promise<unknown> }).invoke(args);
           result = typeof out === "string" ? out : JSON.stringify(out);
         } catch (e) {
           result = `ERROR: ${(e as Error).message}`;
         }
-        emit("tool_result", { name: call.name, id: call.id, ms: Date.now() - ts, result: result.slice(0, 3000), chars: result.length });
-        toolResults.push({ name: call.name, result });
-        messages.push(new ToolMessage({ content: result.slice(0, 12000), tool_call_id: call.id ?? "" }));
+        const sent = pii.pseudonymize(result);
+        emit("tool_result", { name: call.name, id: call.id, ms: Date.now() - ts, result: sent.slice(0, 3000), chars: sent.length, pseudonymized: sent !== result });
+        toolResults.push({ name: call.name, result: sent });
+        messages.push(new ToolMessage({ content: sent.slice(0, 12000), tool_call_id: call.id ?? "" }));
       }
     }
   } catch (e) {
@@ -183,6 +198,9 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
     final = guarded.text;
   }
 
+  const entities = pii.entities().map((e) => ({ ...e, replaced: pii.hits.get(e.placeholder) ?? 0 }));
+  emit("privacy", { enabled: pii.enabled, entities, replaced: entities.reduce((n, e) => n + e.replaced, 0) });
+
   // keep only citations actually used in the answer
   const used = Object.fromEntries(Object.entries(ctx.citations).filter(([id]) => final.includes(`[[${id}]]`)));
   const totalCost = llmCost + ctx.extraCost.usd;
@@ -195,7 +213,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
   });
 
   // LLM-as-judge: the answer is already on screen and saved; now check it against the evidence of this turn.
-  const judge = await judgeRun({ question: input.message, answer: final, contextNote, toolResults, emit });
+  const judge = await judgeRun({ question: sentMessage, answer: finalSent || pii.pseudonymize(final), contextNote: sentContext, toolResults, emit, restore: (v) => pii.restoreDeep(v) });
   if (judge) {
     await updateState((s) => {
       const m = s.chat.find((c) => c.runId === runId && c.role === "assistant");
@@ -216,6 +234,8 @@ async function judgeRun(i: {
   contextNote: string;
   toolResults: { name: string; result: string }[];
   emit: (type: string, data: Record<string, unknown>) => void;
+  /** puts the real values back into the judge's quotes and explanations */
+  restore: <T>(v: T) => T;
 }): Promise<JudgeResult | undefined> {
   const need = needsJudging(i.answer, i.toolResults.map((t) => t.name));
   if (!need.judge) {
@@ -231,7 +251,7 @@ async function judgeRun(i: {
   if (!i.toolResults.length) evidence += "\n(No tools were used this turn – no retrieved sources.)\n";
   i.emit("judge_start", { reason: need.reason, evidenceChars: evidence.length });
   try {
-    const r = await judgeAnswer({ question: i.question, answer: i.answer, evidence });
+    const r = i.restore(await judgeAnswer({ question: i.question, answer: i.answer, evidence }));
     i.emit("judge", { ...r, reason: need.reason, evidenceChars: evidence.length });
     return r;
   } catch (e) {
@@ -249,22 +269,26 @@ function chunkText(m: AIMessageChunk): string {
 
 /**
  * Applies the link guard to a token stream. Text is released only up to the last whitespace, so a URL is always
- * checked as a whole before any part of it reaches the screen (adds at most one word of delay).
+ * checked as a whole before any part of it reaches the screen (adds at most one word of delay). Placeholders such as
+ * [NAME_1] contain no whitespace either, so each is complete when it is swapped back to the real value.
  */
 class StreamGuard {
   private buf = "";
-  constructor(private hosts: () => Set<string>) {}
+  constructor(
+    private hosts: () => Set<string>,
+    private restore: (t: string) => string,
+  ) {}
   push(delta: string): string {
     this.buf += delta;
     const cut = this.buf.search(/\s\S*$/);
     if (cut < 0) return "";
     const out = this.buf.slice(0, cut + 1);
     this.buf = this.buf.slice(cut + 1);
-    return guardLinks(out, this.hosts()).text;
+    return this.restore(guardLinks(out, this.hosts()).text);
   }
   flush(): string {
     const out = this.buf;
     this.buf = "";
-    return out ? guardLinks(out, this.hosts()).text : "";
+    return out ? this.restore(guardLinks(out, this.hosts()).text) : "";
   }
 }
