@@ -58,12 +58,13 @@ export async function evalRetrieval(k = 5, bilingual = true) {
 /** The plain RAG answer used by the evaluations: answer ONLY from the retrieved chunks (also used by scripts/export-eval.ts). */
 export async function ragAnswer(question: string, hits: SearchHit[]) {
   const context = hits.map((h) => `[${h.chunk.id}] ${h.chunk.text.slice(0, 700)}`).join("\n\n");
-  const ans = await chatModel({ maxTokens: 350, temperature: 0 }).invoke([
+  const model = (await getSettings()).mainModel; // Admin → Settings: the main model writes the answers
+  const ans = await chatModel({ model, maxTokens: 350, temperature: 0 }).invoke([
     new SystemMessage("Answer the question about German Elterngeld in max 80 words using ONLY the context. Cite ids like [[id]]."),
     new HumanMessage(`Question: ${question}\n\nContext:\n${context}`),
   ]);
   const u = ans.usage_metadata;
-  return { answer: String(ans.content), context, model: MODELS.agent, inputTokens: u?.input_tokens ?? 0, outputTokens: u?.output_tokens ?? 0, cost: costOf(MODELS.agent, u?.input_tokens ?? 0, u?.output_tokens ?? 0) };
+  return { answer: String(ans.content), context, model, inputTokens: u?.input_tokens ?? 0, outputTokens: u?.output_tokens ?? 0, cost: costOf(model, u?.input_tokens ?? 0, u?.output_tokens ?? 0) };
 }
 
 const judgeSchema = z.object({
@@ -83,7 +84,7 @@ export async function evalAnswers(limit = 4) {
     cost += c;
     const { answer, context, cost: c1 } = await ragAnswer(q.q, hits);
     cost += c1;
-    const judge = (await chatModel({ maxTokens: 250, temperature: 0 })
+    const judge = (await chatModel({ model: evalModel, maxTokens: 250, temperature: 0 })
       .withStructuredOutput(judgeSchema, { name: "judge", includeRaw: true, method: "jsonSchema" })
       .invoke([new SystemMessage("You are a strict evaluator (LLM-as-judge)."), new HumanMessage(`Question: ${q.q}\n\nContext:\n${context}\n\nAnswer:\n${answer}`)])) as { parsed: z.infer<typeof judgeSchema>; raw: { usage_metadata?: { input_tokens: number; output_tokens: number } } };
     const u2 = judge.raw.usage_metadata;

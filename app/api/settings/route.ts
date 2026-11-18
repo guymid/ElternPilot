@@ -7,7 +7,7 @@ import { currentUserName, isAdmin } from "@/lib/store/session";
 // Admin → Settings. The settings are app-wide (one file, not per user), so changing them needs the admin
 // password (the ep_admin cookie set by /api/admin). Reading them is open to every logged-in user.
 
-const ADMIN_ONLY = "Admin access is required. Click 🛠️ Admin and enter the admin password.";
+const ADMIN_ONLY = "Admin access is required. Open “Admin area” in the user menu and enter the admin password.";
 
 async function payload() {
   const [info, catalog] = await Promise.all([readSettings(), modelCatalog()]);

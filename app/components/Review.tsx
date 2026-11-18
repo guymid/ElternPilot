@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import { applicants, buildSteps, parentName } from "@/lib/form/engine";
 import { checklist, consistencyChecks } from "@/lib/form/checks";
 import { estimatePlan } from "@/lib/form/estimate";
+import { deadlineInfo } from "@/lib/form/phases";
 import type { AppApi } from "./useAppState";
-import { Button, Explainer, KindBadge, Markdown, fmtEUR, fmtUSD, type Citation } from "./ui";
+import { Button, Explainer, Icon, KindBadge, Markdown, fmtEUR, fmtUSD, type Citation } from "./ui";
 
 type AiReview = {
   rules: { level: string; message: string }[];
@@ -25,6 +26,8 @@ export function Review({ api, goTab }: { api: AppApi; goTab: (t: string) => void
   const [info, setInfo] = useState<Record<string, { pages: number[]; filled: number; manual: string[] }>>({});
   const ps = applicants(a);
   const errors = rules.filter((r) => r.level === "error");
+  const allComplete = useMemo(() => buildSteps(a).filter((i) => i.visible && i.step.custom !== "review").every((i) => i.complete), [a]);
+  const dl = useMemo(() => deadlineInfo(a), [a]);
   const stepKeyFor = (stepId?: string) => buildSteps(a).find((i) => i.step.id === stepId && i.visible)?.key;
 
   useEffect(() => {
@@ -49,7 +52,7 @@ export function Review({ api, goTab }: { api: AppApi; goTab: (t: string) => void
   return (
     <div className="space-y-5">
       <section>
-        <h3 className="mb-2 font-semibold">1 · Rule-engine checks {errors.length ? <span className="text-red-600">({errors.length} to fix)</span> : <span className="text-teal-600">✓</span>}</h3>
+        <h3 className="mb-2 font-semibold">1 · Rule-engine checks {errors.length ? <span className="text-red-600">({errors.length} to fix)</span> : <Icon name="check" className="inline h-4 w-4 text-teal-600" />}</h3>
         <ul className="space-y-1">
           {rules.length === 0 && <li className="text-sm text-teal-700">No problems found by the deterministic checks.</li>}
           {rules.map((r, i) => (
@@ -84,7 +87,7 @@ export function Review({ api, goTab }: { api: AppApi; goTab: (t: string) => void
             {ai.ai.findings.map((f, i) => (
               <div key={i} className={`rounded-lg border p-2.5 text-sm ${f.level === "error" ? "border-red-300" : f.level === "warning" ? "border-amber-300" : "border-sky-300"} dark:border-zinc-700`}>
                 <div className="flex items-center gap-2 font-medium">
-                  <span>{f.level === "error" ? "⛔" : f.level === "warning" ? "⚠️" : "💡"}</span>
+                  <Icon name={f.level === "error" ? "xCircle" : f.level === "warning" ? "alert" : "bulb"} className={`h-4 w-4 ${f.level === "error" ? "text-danger" : f.level === "warning" ? "text-amber-600" : "text-sky-600"}`} />
                   {f.title}
                   {stepKeyFor(f.stepId) ? (
                     <button className="ml-auto text-xs font-normal underline" onClick={() => api.setCurrentStep(stepKeyFor(f.stepId)!)}>
@@ -104,7 +107,7 @@ export function Review({ api, goTab }: { api: AppApi; goTab: (t: string) => void
         <ul className="grid gap-1 text-sm sm:grid-cols-2">
           {docs.map((d) => (
             <li key={d.id} className="flex gap-1.5">
-              <span>{d.uploaded ? "✅" : "⬜"}</span>
+              {d.uploaded ? <Icon name="checkSquare" className="mt-0.5 h-4 w-4 text-success" /> : <Icon name="square" className="mt-0.5 h-4 w-4 text-subtle" />}
               <span>
                 {d.label}
                 {d.parent ? <span className="text-zinc-500"> – {parentName(a, d.parent)}</span> : null}
@@ -152,6 +155,65 @@ export function Review({ api, goTab }: { api: AppApi; goTab: (t: string) => void
           <KindBadge kind="form" /> Source form: Hessisches Amt für Versorgung und Soziales, Stand 04.2025 (familienatlas.de). Submit to your Elterngeldstelle by post – Hessen also offers its own online application at elterngeld.hessen.de.
         </div>
       </section>
+
+      {allComplete && !errors.length ? <WhatNext names={ps.map((p) => parentName(a, p))} manual={ps.flatMap((p) => info[p]?.manual ?? [])} missingDocs={docs.filter((d) => !d.uploaded).map((d) => d.label + (d.parent ? ` (${parentName(a, d.parent)})` : ""))} deadline={dl?.daysLeft !== undefined && dl.daysLeft >= 0 ? dl.label : undefined} /> : null}
     </div>
+  );
+}
+
+/** Closing screen: shown once every step is complete and the rules engine finds no errors. */
+function WhatNext({ names, manual, missingDocs, deadline }: { names: string[]; manual: string[]; missingDocs: string[]; deadline?: string }) {
+  const items: { title: string; body: React.ReactNode }[] = [
+    { title: `Print ${names.length > 1 ? "both applications" : "your application"}`, body: "Use “Download” above and print every page single-sided." },
+    {
+      title: "Add what the PDF can't fill in",
+      body: manual.length ? (
+        <ul className="list-disc pl-4">
+          {[...new Set(manual)].map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
+      ) : (
+        "Sign and date each application where the form asks for signatures."
+      ),
+    },
+    {
+      title: "Enclose your documents",
+      body: missingDocs.length ? (
+        <>
+          Still to add (you can attach paper copies):
+          <ul className="list-disc pl-4">
+            {missingDocs.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        "All documents on your checklist are uploaded – enclose copies of them."
+      ),
+    },
+    {
+      title: "Send it to your Elterngeldstelle",
+      body: <>By post, or use Hessen&apos;s online application instead.{deadline ? <> Send it by <b>{deadline}</b> so no planned month is lost (Elterngeld is only paid back for the three months of life before the month your application arrives).</> : null}</>,
+    },
+    { title: "Wait for the decision (Bescheid)", body: "The office may write to you if anything is missing. Keep a copy of everything you send." },
+  ];
+  return (
+    <section aria-labelledby="whatnext" className="rounded-card border border-teal-300 bg-teal-50/70 p-4 dark:border-teal-800 dark:bg-teal-950/30">
+      <h3 id="whatnext" className="flex items-center gap-2 text-section font-semibold text-teal-900 dark:text-teal-200">
+        <Icon name="checkSquare" className="h-5 w-5" /> You&apos;re done – what happens next
+      </h3>
+      <ol className="mt-3 space-y-3">
+        {items.map((it, i) => (
+          <li key={it.title} className="flex gap-3 text-sm">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-700 text-xs font-semibold text-white dark:bg-teal-500 dark:text-zinc-950">{i + 1}</span>
+            <div>
+              <div className="font-medium">{it.title}</div>
+              <div className="text-zinc-700 dark:text-zinc-300">{it.body}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

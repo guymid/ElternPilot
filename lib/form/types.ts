@@ -45,6 +45,8 @@ export interface FieldDef {
   /** Not printed on the PDF — only used for estimates/optimiser. */
   estimateOnly?: boolean;
   defaultValue?: unknown;
+  /** UI only: fields with the same group are shown under a small subheading. */
+  group?: string;
 }
 
 export interface DocRule {

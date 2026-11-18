@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { parentName } from "@/lib/form/engine";
 import { checklist } from "@/lib/form/checks";
 import type { AppApi } from "./useAppState";
-import { Button, Card, Explainer, fmtUSD } from "./ui";
+import { Button, Card, Explainer, Icon, fmtUSD } from "./ui";
 import { ProposalCard } from "./Wizard";
 
 export function Documents({ api }: { api: AppApi }) {
@@ -77,7 +77,7 @@ export function Documents({ api }: { api: AppApi }) {
         <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
           {docs.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-              <span>{d.uploaded ? "✅" : "⬜"}</span>
+              {d.uploaded ? <Icon name="checkSquare" className="mt-0.5 h-4 w-4 text-success" /> : <Icon name="square" className="mt-0.5 h-4 w-4 text-subtle" />}
               <span className="min-w-0 flex-1">
                 {d.label}
                 {d.parent ? <span className="ml-1 rounded bg-zinc-100 px-1 text-xs dark:bg-zinc-800">{parentName(a, d.parent)}</span> : null}
@@ -136,7 +136,7 @@ export function Documents({ api }: { api: AppApi }) {
                   </div>
                   {u.security?.blocked && (
                     <div className="mt-1 rounded border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
-                      🛡️ <b>Quarantined – possible prompt injection.</b> This document contains text that tries to instruct the AI. No values were proposed and nothing was saved to memory.
+                      <Icon name="shield" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" /><b>Quarantined – possible prompt injection.</b> This document contains text that tries to instruct the AI. No values were proposed and nothing was saved to memory.
                       {u.security.quotes.length > 0 && <div className="mt-0.5 italic">“{u.security.quotes[0].slice(0, 200)}”</div>}
                     </div>
                   )}

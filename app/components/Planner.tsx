@@ -5,7 +5,7 @@ import { MAX_LM, PB_MAX_HOURS, PB_MIN_HOURS, deadline, fmtDE, lifeMonths, declar
 import { FULL_TIME_HOURS, basisAmount, bestPlans, estimatePlan, netAfterForHours, optimise, plusAmount, type BestPlan, type IncomeBasis } from "@/lib/form/estimate";
 import type { ParentKey } from "@/lib/form/types";
 import type { AppApi } from "./useAppState";
-import { Button, Explainer, fmtEUR } from "./ui";
+import { Button, Explainer, Icon, fmtEUR } from "./ui";
 
 const KIND_STYLE: Record<string, string> = {
   "": "bg-zinc-50 text-zinc-400 dark:bg-zinc-800/60",
@@ -306,7 +306,7 @@ export function Planner({ api, onEdit }: { api: AppApi; onEdit?: (stepKey: strin
 
       {hasBonus ? (
         <div className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-          ➕ Your amounts include the {bonusLabel}
+          <Icon name="plus" className="mr-1 inline h-4 w-4 align-[-3px]" />Your amounts include the {bonusLabel}
           {est.siblingBonus ? " (Geschwisterbonus: +10 %, at least 75 € on Basiselterngeld and 37.50 € on ElterngeldPlus)" : ""}
           {est.extraMultiples ? ` (multiple birth: +300 € on Basiselterngeld and +150 € on ElterngeldPlus per additional child)` : ""}. It is added on top of the capped amount, so the months below can show more than 1,800 € (BEG) or 900 € (EGP).
         </div>
@@ -364,7 +364,7 @@ export function Planner({ api, onEdit }: { api: AppApi; onEdit?: (stepKey: strin
                   <td className="px-2 py-1 font-mono text-xs">{lm}</td>
                   <td className="whitespace-nowrap px-2 py-1 text-xs text-zinc-500">
                     {lms[lm - 1] ? `${fmtDE(lms[lm - 1].start).slice(0, 6)}–${fmtDE(lms[lm - 1].end)}` : "–"}
-                    {maternity && mother && lm <= 2 ? <span className="ml-1 rounded bg-pink-100 px-1 text-[10px] text-pink-800 dark:bg-pink-950 dark:text-pink-200">maternity</span> : null}
+                    {maternity && mother && lm <= 2 ? <span className="ml-1 rounded bg-pink-100 px-1 text-[11px] text-pink-800 dark:bg-pink-950 dark:text-pink-200">maternity</span> : null}
                   </td>
                   {ps.map((p) => {
                     const k = months[p][lm];
@@ -374,7 +374,7 @@ export function Planner({ api, onEdit }: { api: AppApi; onEdit?: (stepKey: strin
                         <button onClick={() => cycle(p, lm)} className={`w-16 rounded px-1 py-1 text-xs font-semibold ${KIND_STYLE[k]}`} title={amt !== undefined ? `≈ ${fmtEUR(amt)}${hasBonus && amt > 0 ? ` (incl. ${bonusLabel})` : ""}` : "click to set"}>
                           {k || "–"}
                         </button>
-                        {amt !== undefined ? <span className="ml-1 text-[10px] text-zinc-500">{fmtEUR(amt)}</span> : null}
+                        {amt !== undefined ? <span className="ml-1 text-[11px] text-zinc-500">{fmtEUR(amt)}</span> : null}
                       </td>,
                       <td key={`${p}h`} className="px-1 py-0.5">
                         {k === "PB" ? (
@@ -441,14 +441,14 @@ export function Planner({ api, onEdit }: { api: AppApi; onEdit?: (stepKey: strin
               <span>Total</span>
               <span className="font-mono">{fmtEUR(est.total)}</span>
             </div>
-            <div className="mt-1 text-[11px] text-zinc-500">
+            <div className="mt-1 text-xs text-zinc-500">
               {hasBonus ? `Includes the ${bonusLabel}, which is added on top of the 1,800 € / 900 € caps. ` : ""}Maternity-benefit months count as 0 €. Not an official decision.
             </div>
           </div>
           <div className="space-y-2 rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800">
             <div className="font-medium">Salary data used (from your earlier answers)</div>
             {ps.map((p) => (est.basis[p] ? <IncomeUsed key={p} name={parentName(a, p)} b={est.basis[p]!} onEdit={onEdit} stepKeys={{ income: `income@${p}`, workAfter: `workAfter@${p}` }} /> : null))}
-            <div className="text-[11px] text-zinc-500">In months with work, the part-time income is scaled to the weekly hours of that month.</div>
+            <div className="text-xs text-zinc-500">In months with work, the part-time income is scaled to the weekly hours of that month.</div>
           </div>
           {ps.map((p) => (
             <label key={p} className="flex items-start gap-2 text-xs">

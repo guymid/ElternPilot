@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { ADMIN_COOKIE, adminConfigured, adminToken, checkAdminPassword, currentUserName } from "@/lib/store/session";
 
-// The 🛠️ Admin button: one shared password (ELTERNPILOT_ADMIN_PASSWORD in .env.local) opens the admin tabs.
+// The admin area ("Admin area" in the user menu): one shared password (ELTERNPILOT_ADMIN_PASSWORD in .env.local) opens the "Under the hood" pages.
 // The password is checked here, never in the browser.
 
 /** Enter the admin area: { password } → admin cookie (ends when the browser is closed). */
