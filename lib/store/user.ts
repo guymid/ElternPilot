@@ -43,6 +43,15 @@ export interface ChatMsg {
   content: string;
   runId?: string;
   citations?: Record<string, { title: string; url: string; kind: string; section?: string }>;
+  /** LLM-as-judge verdict on an assistant answer (see lib/agent/judge.ts). */
+  judge?: {
+    verdict: "grounded" | "partly" | "unsupported";
+    issues: { quote: string; type: "unsupported" | "contradicted" | "wrong_citation"; explanation: string }[];
+    summary: string;
+    model: string;
+    cost: number;
+    ms: number;
+  };
   at: string;
 }
 

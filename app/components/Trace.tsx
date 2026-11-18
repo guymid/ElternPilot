@@ -15,6 +15,8 @@ const EXPLAIN: Record<string, [string, string]> = {
   web_research: ["🌐 Web research", "OpenRouter's web-search plugin found pages; the best ones were fetched, chunked, embedded and ADDED to the public knowledge base."],
   extraction: ["🧾 Document extraction", "A vision-capable model read the document and answered in a fixed JSON schema (structured output)."],
   review: ["✅ AI review", "Rules engine + retrieved sources + LLM with structured output."],
+  judge_start: ["⚖️ Judge started", "The answer is already shown. A second model from a different vendor now checks it against the evidence of this run: retrieved chunks, tool results and known form answers."],
+  judge: ["⚖️ LLM-as-judge", "The judge lists claims that are unsupported, contradicted or wrongly cited. Answers with no factual content are skipped to save cost. The verdict appears under the chat answer."],
   final: ["🏁 Final answer", "The final text, the sources it cites, total tokens and cost of this run."],
   error: ["⛔ Error", "Something failed – the agent reports it instead of guessing."],
 };
@@ -36,7 +38,8 @@ export function Trace({ live }: { live: TraceEvent[] }) {
   }, [events]);
   const current = sel ?? runs[0]?.[0];
   const evs = runs.find(([id]) => id === current)?.[1] ?? [];
-  const totalCost = runs.reduce((s, [, es]) => s + Number(es.find((e) => e.type === "final")?.cost ?? 0), 0);
+  const runCost = (es: TraceEvent[]) => Number(es.find((e) => e.type === "final")?.cost ?? 0) + Number(es.find((e) => e.type === "judge")?.cost ?? 0);
+  const totalCost = runs.reduce((s, [, es]) => s + runCost(es), 0);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
@@ -50,13 +53,12 @@ export function Trace({ live }: { live: TraceEvent[] }) {
         <ul className="space-y-1">
           {runs.map(([id, es]) => {
             const start = es.find((e) => e.type === "run_start");
-            const fin = es.find((e) => e.type === "final");
             return (
               <li key={id}>
                 <button onClick={() => setSel(id)} className={`w-full rounded-lg px-2 py-1.5 text-left text-xs ${id === current ? "bg-teal-50 dark:bg-teal-950" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"}`}>
                   <div className="line-clamp-2 font-medium">{String(start?.message ?? id)}</div>
                   <div className="text-zinc-500">
-                    {es.filter((e) => e.type === "tool_call").length} tools · {es.filter((e) => e.type === "llm_call").length} LLM calls · {fmtUSD(Number(fin?.cost ?? 0))}
+                    {es.filter((e) => e.type === "tool_call").length} tools · {es.filter((e) => e.type === "llm_call").length} LLM calls · {fmtUSD(runCost(es))}
                   </div>
                 </button>
               </li>
@@ -149,6 +151,36 @@ function EventCard({ e }: { e: TraceEvent }) {
             </table>
           </>
         );
+      case "judge_start":
+        return (
+          <div className="text-xs text-zinc-500">
+            why: {String(e.reason)} · {String(e.evidenceChars)} chars of evidence sent
+          </div>
+        );
+      case "judge": {
+        if (e.skipped) return <div className="text-xs text-zinc-500">skipped – {String(e.reason)}</div>;
+        if (e.error) return <div className="text-xs text-red-600">judge failed (answer unaffected): {String(e.error)}</div>;
+        const issues = (e.issues ?? []) as { quote: string; type: string; explanation: string }[];
+        const color = e.verdict === "grounded" ? "text-teal-700 dark:text-teal-400" : e.verdict === "partly" ? "text-amber-700 dark:text-amber-400" : "text-red-700 dark:text-red-400";
+        return (
+          <>
+            <div className="text-xs text-zinc-500">
+              model <code>{String(e.model)}</code> · {fmtUSD(Number(e.cost))} · {String(e.ms)} ms · {String(e.evidenceChars)} chars of evidence
+            </div>
+            <div className={`mt-1 text-sm font-medium ${color}`}>verdict: {String(e.verdict)}</div>
+            <p className="text-sm">{String(e.summary)}</p>
+            {issues.length > 0 && (
+              <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+                {issues.map((it, k) => (
+                  <li key={k}>
+                    <b>{it.type}</b>: “{it.quote}” – {it.explanation}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        );
+      }
       case "final":
         return (
           <>

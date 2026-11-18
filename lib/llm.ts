@@ -4,6 +4,7 @@ import { MODELS, OPENROUTER_BASE, apiKey, LIMITS } from "./config";
 // Prices in USD per 1M tokens (OpenRouter, Nov 2026) – used to show cost per call in the trace.
 const PRICES: Record<string, [number, number]> = {
   "anthropic/claude-haiku-5.5": [0.1, 0.5],
+  "openai/gpt-6-luna": [0.1, 0.5],
   "baai/bge-m3": [0.01, 0],
 };
 

@@ -7,6 +7,7 @@ import { SYSTEM_PROMPT } from "./prompt";
 import { buildTools, answersSummary, type AgentContext } from "./tools";
 import { readState, updateState, appendTrace, newId, type TraceEvent } from "../store/user";
 import { buildSteps, parentName, applicants } from "../form/engine";
+import { judgeAnswer, needsJudging, type JudgeResult } from "./judge";
 
 export interface RunInput {
   message: string;
@@ -47,6 +48,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
   let tokensOut = 0;
   let llmCost = 0;
   let final = "";
+  const toolResults: { name: string; result: string }[] = [];
   try {
     for (let round = 1; round <= LIMITS.maxToolRounds + 1; round++) {
       const tc = Date.now();
@@ -78,6 +80,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
           result = `ERROR: ${(e as Error).message}`;
         }
         emit("tool_result", { name: call.name, id: call.id, ms: Date.now() - ts, result: result.slice(0, 3000), chars: result.length });
+        toolResults.push({ name: call.name, result });
         messages.push(new ToolMessage({ content: result.slice(0, 12000), tool_call_id: call.id ?? "" }));
       }
     }
@@ -96,6 +99,50 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
     s.chat.push({ role: "assistant", content: final, citations: used, at: new Date().toISOString(), runId });
     s.chat = s.chat.slice(-60);
   });
+
+  // LLM-as-judge: the answer is already on screen and saved; now check it against the evidence of this turn.
+  const judge = await judgeRun({ question: input.message, answer: final, contextNote, toolResults, emit });
+  if (judge) {
+    await updateState((s) => {
+      const m = s.chat.find((c) => c.runId === runId && c.role === "assistant");
+      if (m) m.judge = judge;
+    });
+  }
+
   await appendTrace(events);
-  return { runId, final, citations: used, cost: totalCost };
+  return { runId, final, citations: used, cost: totalCost + (judge?.cost ?? 0), judge };
+}
+
+const EVIDENCE_PER_TOOL = 8000;
+const EVIDENCE_TOTAL = 30000;
+
+async function judgeRun(i: {
+  question: string;
+  answer: string;
+  contextNote: string;
+  toolResults: { name: string; result: string }[];
+  emit: (type: string, data: Record<string, unknown>) => void;
+}): Promise<JudgeResult | undefined> {
+  const need = needsJudging(i.answer, i.toolResults.map((t) => t.name));
+  if (!need.judge) {
+    i.emit("judge", { skipped: true, reason: need.reason });
+    return undefined;
+  }
+  let evidence = `KNOWN USER FACTS (from the form, sensitive values masked):\n${i.contextNote}\n`;
+  for (const t of i.toolResults) {
+    const block = `\n--- tool result: ${t.name} ---\n${t.result.slice(0, EVIDENCE_PER_TOOL)}\n`;
+    if (evidence.length + block.length > EVIDENCE_TOTAL) break;
+    evidence += block;
+  }
+  if (!i.toolResults.length) evidence += "\n(No tools were used this turn – no retrieved sources.)\n";
+  i.emit("judge_start", { reason: need.reason, evidenceChars: evidence.length });
+  try {
+    const r = await judgeAnswer({ question: i.question, answer: i.answer, evidence });
+    i.emit("judge", { ...r, reason: need.reason, evidenceChars: evidence.length });
+    return r;
+  } catch (e) {
+    // The judge is a safety net, never a blocker: a failure only shows up in the trace.
+    i.emit("judge", { error: (e as Error).message });
+    return undefined;
+  }
 }

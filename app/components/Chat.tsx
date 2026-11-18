@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { AppApi } from "./useAppState";
-import type { TraceEvent } from "@/lib/store/user";
-import { Button, Markdown, fmtUSD } from "./ui";
+import type { ChatMsg, TraceEvent } from "@/lib/store/user";
+import { Button, Markdown, fmtUSD, type Citation } from "./ui";
 import { ProposalCard } from "./Wizard";
 
 const SUGGESTIONS = [
@@ -44,6 +44,9 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
   const busyRef = useRef(false);
   const prevStep = useRef(currentStep);
   const pending = s.proposals.filter((p) => p.status === "pending");
+  // The answer is shown as soon as it exists; the LLM-as-judge check runs afterwards.
+  const liveFinal = live.find((e) => e.type === "final");
+  const judging = !!liveFinal && live.some((e) => e.type === "judge_start") && !live.some((e) => e.type === "judge");
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -75,6 +78,7 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
           setLive((l) => [...l, ev]);
           if (ev.type === "ui_action" && ev.action === "navigate") api.setCurrentStep(String(ev.step));
           if (ev.type === "final") setLastCost(Number(ev.cost));
+          if (ev.type === "judge" && ev.cost) setLastCost((c) => (c ?? 0) + Number(ev.cost));
         }
       }
     } finally {
@@ -142,11 +146,18 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
           ) : (
             <div key={i} className="mr-4 rounded-xl rounded-bl-sm bg-zinc-100 px-3 py-2 dark:bg-zinc-800">
               <Markdown text={m.content} citations={m.citations} />
+              {m.judge && <JudgeBadge j={m.judge} />}
             </div>
           ),
         )}
         {optimisticUser && <div className="ml-8 rounded-xl rounded-br-sm bg-teal-700 px-3 py-2 text-sm text-white">{optimisticUser}</div>}
-        {busy && (
+        {busy && liveFinal && (
+          <div className="mr-4 rounded-xl rounded-bl-sm bg-zinc-100 px-3 py-2 dark:bg-zinc-800">
+            <Markdown text={String(liveFinal.text ?? "")} citations={(liveFinal.citations ?? {}) as Record<string, Citation>} />
+            {judging && <div className="mt-1.5 animate-pulse text-[11px] text-zinc-500">🔍 Checking this answer against the sources…</div>}
+          </div>
+        )}
+        {busy && !liveFinal && (
           <div className="mr-4 space-y-1 rounded-xl border border-dashed border-zinc-300 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
             <div className="animate-pulse font-medium">Thinking…</div>
             {live
@@ -199,5 +210,34 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
         </div>
       </form>
     </div>
+  );
+}
+
+const ISSUE_LABEL: Record<string, string> = { unsupported: "not found in sources", contradicted: "sources say otherwise", wrong_citation: "cited source doesn't say this" };
+
+/** Result of the LLM-as-judge check (lib/agent/judge.ts) shown under an assistant answer. */
+function JudgeBadge({ j }: { j: NonNullable<ChatMsg["judge"]> }) {
+  const tip = `Checked by a second AI model (${j.model}) against the sources retrieved for this answer · ${fmtUSD(j.cost)} · ${(j.ms / 1000).toFixed(1)} s`;
+  if (j.verdict === "grounded")
+    return (
+      <div className="mt-1.5 text-[11px] text-teal-700 dark:text-teal-400" title={tip}>
+        ✓ Checked against sources
+      </div>
+    );
+  const strong = j.verdict === "unsupported";
+  return (
+    <details className={`mt-2 rounded-lg border px-2 py-1.5 text-xs ${strong ? "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"}`} open={strong}>
+      <summary className="cursor-pointer font-medium" title={tip}>
+        ⚠ {strong ? "This answer is not backed by the sources" : `${j.issues.length} statement${j.issues.length === 1 ? "" : "s"} not confirmed by the sources`} – please double-check
+      </summary>
+      <p className="mt-1">{j.summary}</p>
+      <ul className="mt-1 space-y-1">
+        {j.issues.map((it, k) => (
+          <li key={k}>
+            <q className="italic">{it.quote}</q> <span className="font-medium">({ISSUE_LABEL[it.type] ?? it.type})</span> – {it.explanation}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
