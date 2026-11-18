@@ -6,7 +6,7 @@ import { z } from "zod";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { searchPublic, type SearchHit } from "../rag/store";
 import { chatModel, costOf } from "../llm";
-import { MODELS } from "../config";
+import { getSettings } from "../settings";
 
 export interface EvalQ {
   q: string;
@@ -73,6 +73,8 @@ const judgeSchema = z.object({
 });
 
 export async function evalAnswers(limit = 4) {
+  // Admin → Settings: the main model writes the answers, the evaluation model grades them.
+  const { mainModel, evalModel } = await getSettings();
   const qs = (await loadQuestions()).slice(0, limit);
   const rows = [];
   let cost = 0;
@@ -85,12 +87,14 @@ export async function evalAnswers(limit = 4) {
       .withStructuredOutput(judgeSchema, { name: "judge", includeRaw: true, method: "jsonSchema" })
       .invoke([new SystemMessage("You are a strict evaluator (LLM-as-judge)."), new HumanMessage(`Question: ${q.q}\n\nContext:\n${context}\n\nAnswer:\n${answer}`)])) as { parsed: z.infer<typeof judgeSchema>; raw: { usage_metadata?: { input_tokens: number; output_tokens: number } } };
     const u2 = judge.raw.usage_metadata;
-    cost += costOf(MODELS.agent, u2?.input_tokens ?? 0, u2?.output_tokens ?? 0);
+    cost += costOf(evalModel, u2?.input_tokens ?? 0, u2?.output_tokens ?? 0);
     rows.push({ question: q.q, answer, ...judge.parsed });
   }
   return {
     faithful: Math.round((rows.reduce((s, r) => s + r.faithful, 0) / rows.length) * 10) / 10,
     relevant: Math.round((rows.reduce((s, r) => s + r.relevant, 0) / rows.length) * 10) / 10,
+    answerModel: mainModel,
+    judgeModel: evalModel,
     cost,
     rows,
   };

@@ -2,7 +2,7 @@
 // visible in the Agent Trace tab:  LLM call → tool calls → tool results → LLM call → … → final answer.
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type AIMessageChunk, type BaseMessage } from "@langchain/core/messages";
 import { chatModel, costOf } from "../llm";
-import { LIMITS, OFFICIAL_DOMAINS } from "../config";
+import { OFFICIAL_DOMAINS } from "../config";
 import { SYSTEM_PROMPT } from "./prompt";
 import { buildTools, answersSummary, type AgentContext } from "./tools";
 import { readState, updateState, appendTrace, newId, type TraceEvent } from "../store/user";
@@ -10,7 +10,8 @@ import { buildSteps, parentName, applicants } from "../form/engine";
 import { judgeAnswer, needsJudging, type JudgeResult } from "./judge";
 import { guardLinks } from "../security/injection";
 import { loadAll } from "../rag/store";
-import { routeMessage, fallbackRoute, ROUTE_MODEL, type Route, type RouteDecision } from "./router";
+import { routeMessage, fallbackRoute, routeModels, type Route, type RouteDecision } from "./router";
+import { getSettings } from "../settings";
 import { pseudonymizerFor } from "../privacy/pii";
 
 /** Tools whose arguments leave our server (web search, public-index embeddings): they get placeholders, never real values. */
@@ -27,6 +28,9 @@ export interface RunInput {
 export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void) {
   const runId = newId("run");
   const t0 = Date.now();
+  // Admin → Settings, read once per run so a change never applies halfway through an answer.
+  const cfg = await getSettings();
+  const ROUTE_MODEL = routeModels(cfg);
   const events: TraceEvent[] = [];
   const emit = (type: string, data: Record<string, unknown>) => {
     const ev: TraceEvent = { runId, t: Date.now() - t0, type, ...data };
@@ -60,7 +64,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
   // Model routing: pick the cheapest model that is good enough for this message.
   let decision: RouteDecision;
   try {
-    decision = await routeMessage(sentMessage, { override: input.route, allowWeb: input.allowWeb });
+    decision = await routeMessage(sentMessage, { models: ROUTE_MODEL, auto: cfg.autoRouting, override: input.route, allowWeb: input.allowWeb });
   } catch (e) {
     decision = { route: "standard", model: ROUTE_MODEL.standard, reason: `router failed (${(e as Error).message}) → standard`, scores: { fast: 0, standard: 0, strong: 0 }, margin: 0, ms: 0, cost: 0 };
   }
@@ -68,7 +72,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
   let route: Route = decision.route;
   let modelId = decision.model;
 
-  emit("run_start", { at: new Date().toISOString(), message: input.message, sentMessage: sentMessage !== input.message ? sentMessage : undefined, model: modelId, route, step: input.currentStep, tools: tools.map((t) => t.name), systemPromptChars: SYSTEM_PROMPT.length, contextNote: sentContext, historyMessages: history.length });
+  emit("run_start", { at: new Date().toISOString(), message: input.message, sentMessage: sentMessage !== input.message ? sentMessage : undefined, model: modelId, route, temperature: cfg.temperature, maxOutputTokens: cfg.maxOutputTokens, step: input.currentStep, tools: tools.map((t) => t.name), systemPromptChars: SYSTEM_PROMPT.length, contextNote: sentContext, historyMessages: history.length });
   emit("route", { ...decision });
 
   // Output guard (prompt-injection layer 5): links may only point to known sources. An injected instruction like
@@ -100,9 +104,9 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
   const toolResults: { name: string; result: string }[] = [];
   let emptyRetried = false;
   try {
-    for (let round = 1; round <= LIMITS.maxToolRounds + 1; round++) {
+    for (let round = 1; round <= cfg.maxToolRounds + 1; round++) {
       const tc = Date.now();
-      const last = round > LIMITS.maxToolRounds;
+      const last = round > cfg.maxToolRounds;
       const prompt = last ? [...messages, new HumanMessage("(Tool budget reached – answer now with what you have.)")] : messages;
       let ai: AIMessageChunk | undefined;
       let firstTokenMs: number | undefined;
@@ -110,7 +114,8 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
       // Token streaming: forward text deltas as they arrive; tool-call chunks are assembled by concat().
       const streamOnce = async (model: string) => {
         ai = undefined;
-        const m = last ? chatModel({ model }) : chatModel({ model }).bindTools(tools);
+        const base = chatModel({ model, temperature: cfg.temperature, maxTokens: cfg.maxOutputTokens });
+        const m = last ? base : base.bindTools(tools);
         for await (const chunk of await m.stream(prompt)) {
           ai = ai ? ai.concat(chunk) : chunk;
           const delta = chunkText(chunk);
@@ -213,7 +218,7 @@ export async function runAgent(input: RunInput, onEvent: (e: TraceEvent) => void
   });
 
   // LLM-as-judge: the answer is already on screen and saved; now check it against the evidence of this turn.
-  const judge = await judgeRun({ question: sentMessage, answer: finalSent || pii.pseudonymize(final), contextNote: sentContext, toolResults, emit, restore: (v) => pii.restoreDeep(v) });
+  const judge = await judgeRun({ enabled: cfg.judgeAnswers, model: cfg.evalModel, question: sentMessage, answer: finalSent || pii.pseudonymize(final), contextNote: sentContext, toolResults, emit, restore: (v) => pii.restoreDeep(v) });
   if (judge) {
     await updateState((s) => {
       const m = s.chat.find((c) => c.runId === runId && c.role === "assistant");
@@ -229,6 +234,10 @@ const EVIDENCE_PER_TOOL = 8000;
 const EVIDENCE_TOTAL = 30000;
 
 async function judgeRun(i: {
+  /** false = the admin switched the runtime judge off */
+  enabled: boolean;
+  /** the evaluation model from Admin → Settings */
+  model: string;
   question: string;
   answer: string;
   contextNote: string;
@@ -237,6 +246,10 @@ async function judgeRun(i: {
   /** puts the real values back into the judge's quotes and explanations */
   restore: <T>(v: T) => T;
 }): Promise<JudgeResult | undefined> {
+  if (!i.enabled) {
+    i.emit("judge", { skipped: true, reason: "the answer check is switched off (Admin → Settings)" });
+    return undefined;
+  }
   const need = needsJudging(i.answer, i.toolResults.map((t) => t.name));
   if (!need.judge) {
     i.emit("judge", { skipped: true, reason: need.reason });
@@ -251,7 +264,7 @@ async function judgeRun(i: {
   if (!i.toolResults.length) evidence += "\n(No tools were used this turn – no retrieved sources.)\n";
   i.emit("judge_start", { reason: need.reason, evidenceChars: evidence.length });
   try {
-    const r = i.restore(await judgeAnswer({ question: i.question, answer: i.answer, evidence }));
+    const r = i.restore(await judgeAnswer({ question: i.question, answer: i.answer, evidence, model: i.model }));
     i.emit("judge", { ...r, reason: need.reason, evidenceChars: evidence.length });
     return r;
   } catch (e) {
