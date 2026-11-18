@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How ElternPilot Works</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: one reading column; every step is tagged by who does it (You / Code / AI), flows run top to bottom. */
+:root {
+  --bg: #f6f8f9;
+  --surface: #ffffff;
+  --fg: #16242b;
+  --muted: #55676f;
+  --line: #d5dee2;
+  --accent: #0b6e6a;
+  --you: #0b6e6a;      --you-bg: #dcf1ee;
+  --code: #3c4f8a;     --code-bg: #e3e8f7;
+  --ai: #8a3c78;       --ai-bg: #f5e2ef;
+  --beg: #1f7a4d;      --beg-bg: #d6efdf;
+  --egp: #2f62b5;      --egp-bg: #dbe6f8;
+  --pb: #a05a12;       --pb-bg: #f6e6cf;
+  --none-bg: #e9eef0;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f191d; --surface: #172429; --fg: #e6eef0; --muted: #9db0b7; --line: #2b3d44; --accent: #5fd0c8;
+    --you: #5fd0c8; --you-bg: #123a38; --code: #a9b8f0; --code-bg: #222c52; --ai: #e6a3d4; --ai-bg: #45213c;
+    --beg: #7fd3a4; --beg-bg: #173b29; --egp: #9bbcf2; --egp-bg: #1c3157; --pb: #ecb673; --pb-bg: #47300f;
+    --none-bg: #1f2e34; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f191d; --surface: #172429; --fg: #e6eef0; --muted: #9db0b7; --line: #2b3d44; --accent: #5fd0c8;
+  --you: #5fd0c8; --you-bg: #123a38; --code: #a9b8f0; --code-bg: #222c52; --ai: #e6a3d4; --ai-bg: #45213c;
+  --beg: #7fd3a4; --beg-bg: #173b29; --egp: #9bbcf2; --egp-bg: #1c3157; --pb: #ecb673; --pb-bg: #47300f;
+  --none-bg: #1f2e34; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.6; }
+.wrap { max-width: 780px; margin: 0 auto; padding-block: 40px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: clamp(2rem, 6vw, 2.75rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.5rem; font-weight: 600; }
+h3 { font-size: 1.05rem; font-weight: 600; }
+p { margin: 0; max-width: 65ch; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lede { font-size: 1.125rem; color: var(--muted); }
+.eyebrow { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+header, section { display: flex; flex-direction: column; gap: 16px; }
+.note { color: var(--muted); font-size: 0.92rem; }
+
+/* who-does-it pills */
+.who { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.who.you { color: var(--you); background: var(--you-bg); }
+.who.code { color: var(--code); background: var(--code-bg); }
+.who.ai { color: var(--ai); background: var(--ai-bg); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 0.92rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+
+.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.95rem; padding: 0; margin: 0; list-style: none; }
+
+/* journey: four stages */
+.stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 0; margin: 0; list-style: none; counter-reset: stage; }
+.stages li { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; counter-increment: stage; }
+.stages li::before { content: "Stage " counter(stage); font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.stages p { font-size: 0.9rem; color: var(--muted); }
+@media (max-width: 640px) { .stages { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 400px) { .stages { grid-template-columns: 1fr; } }
+
+/* flows: a real sequence, numbered */
+.flow { list-style: none; margin: 0; padding: 0; counter-reset: step; display: flex; flex-direction: column; }
+.flow li { counter-increment: step; display: grid; grid-template-columns: 32px 1fr; column-gap: 14px; padding-bottom: 18px; position: relative; }
+.flow li::before { content: counter(step); grid-row: 1 / span 2; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--surface); display: grid; place-items: center; font-family: var(--mono); font-size: 0.8rem; color: var(--muted); position: relative; z-index: 1; }
+.flow li::after { content: ""; position: absolute; left: 15.25px; top: 32px; bottom: 0; width: 1.5px; background: var(--line); }
+.flow li:last-child { padding-bottom: 0; }
+.flow li:last-child::after { display: none; }
+.flow .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 32px; }
+.flow p { grid-column: 2; font-size: 0.95rem; color: var(--muted); }
+
+/* three workers */
+.workers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.workers > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.workers p { font-size: 0.92rem; color: var(--muted); }
+.workers .who { align-self: flex-start; }
+@media (max-width: 640px) { .workers { grid-template-columns: 1fr; } }
+
+/* month strip */
+.plan { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; flex-direction: column; gap: 4px; }
+.row b { font-size: 0.85rem; font-weight: 600; }
+.months { display: grid; grid-template-columns: repeat(14, 1fr); gap: 3px; }
+.months span { font-family: var(--mono); font-size: 0.68rem; text-align: center; padding: 6px 0; border-radius: 4px; background: var(--none-bg); color: var(--muted); font-variant-numeric: tabular-nums; }
+.months .beg { background: var(--beg-bg); color: var(--beg); }
+.months .egp { background: var(--egp-bg); color: var(--egp); }
+.months .pb { background: var(--pb-bg); color: var(--pb); }
+.key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); }
+.key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+
+/* tables */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); }
+th { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+td { color: var(--muted); }
+td:first-child { color: var(--fg); }
+@media (max-width: 520px) { td:first-child { white-space: normal; } }
+
+/* diagrams */
+figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+figcaption { font-size: 0.9rem; color: var(--muted); max-width: 65ch; }
+.diagram { display: block; width: 100%; min-width: 720px; height: auto; font-family: var(--body); }
+.d-lane { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+.d-lane.out { stroke-dasharray: 6 5; }
+.d-you { fill: var(--you-bg); stroke: var(--you); stroke-width: 1.5; }
+.d-code { fill: var(--code-bg); stroke: var(--code); stroke-width: 1.5; }
+.d-ai { fill: var(--ai-bg); stroke: var(--ai); stroke-width: 1.5; }
+.d-t { fill: var(--fg); font-size: 13px; font-weight: 600; text-anchor: middle; }
+.d-s { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+.d-l { fill: var(--muted); font-size: 11px; font-family: var(--mono); text-anchor: middle; }
+.d-h { fill: var(--muted); font-size: 11px; font-family: var(--mono); letter-spacing: 0.08em; }
+.d-a { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.d-head { fill: var(--muted); }
+
+.facts { display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 0.92rem; color: var(--muted); }
+.facts b { font-family: var(--display); font-size: 1.25rem; color: var(--fg); font-variant-numeric: tabular-nums; margin-right: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">Elterngeld application · Hessen · explained simply</span>
+  <h1>How ElternPilot works</h1>
+  <p class="lede">ElternPilot walks parents through the Elterngeld application one question at a time, explains each step with sources, plans the benefit months, and fills in the official PDF at the end.</p>
+  <div class="legend" aria-label="Who does each step">
+    <span><span class="who you">You</span> the parent decides</span>
+    <span><span class="who code">Code</span> fixed rules, same result every time</span>
+    <span><span class="who ai">AI</span> a language model reads, explains, suggests</span>
+  </div>
+  <ul class="toc">
+    <li><a href="#journey">Your journey</a></li>
+    <li><a href="#workers">Who does what</a></li>
+    <li><a href="#chat">Asking a question</a></li>
+    <li><a href="#upload">Uploading a document</a></li>
+    <li><a href="#knowledge">The knowledge base</a></li>
+    <li><a href="#planner">The month planner</a></li>
+    <li><a href="#pipeline">Technical flowchart</a></li>
+    <li><a href="#safety">Safety nets</a></li>
+  </ul>
+</header>
+
+<section id="journey">
+  <span class="eyebrow">The big picture</span>
+  <h2>Your journey in four stages</h2>
+  <p>From the first question to a printable application.</p>
+  <ol class="stages">
+    <li><h3>Fill in</h3><p>Answer the form step by step. You only see the steps that apply to your family.</p></li>
+    <li><h3>Plan months</h3><p>Choose which parent takes which months, and see the money for each month.</p></li>
+    <li><h3>Documents</h3><p>Upload payslips and certificates. The app reads them and suggests values.</p></li>
+    <li><h3>Review &amp; PDF</h3><p>The application is checked, then written onto the official form.</p></li>
+  </ol>
+  <p class="note">The form itself is grouped into five parts: Your family, About you, Income &amp; work, Months &amp; payment, Sign &amp; review.</p>
+</section>
+
+<section id="workers">
+  <span class="eyebrow">Behind the screen</span>
+  <h2>Three workers share the job</h2>
+  <p>The main design idea: anything that affects your legal entitlement is decided by fixed code. The AI explains and suggests, and you confirm.</p>
+  <div class="workers">
+    <div>
+      <span class="who code">Code</span>
+      <h3>Rules engine</h3>
+      <p>Decides which steps appear, checks the month plan against the law, calculates the estimate and fills the PDF.</p>
+    </div>
+    <div>
+      <span class="who ai">AI</span>
+      <h3>The assistant</h3>
+      <p>Answers questions, reads uploaded documents and proposes values. It works through 17 tools, such as "search the knowledge base" or "check the month plan".</p>
+    </div>
+    <div>
+      <span class="who code">Code</span>
+      <h3>Knowledge base</h3>
+      <p>A searchable library of the law, official guidance and other parents' experiences. Every answer points back to it.</p>
+    </div>
+  </div>
+</section>
+
+<section id="chat">
+  <span class="eyebrow">Workflow 1</span>
+  <h2>What happens when you ask a question</h2>
+  <ol class="flow">
+    <li><div class="head"><h3>You type a question</h3><span class="who you">You</span></div><p>For example: "Can we both take Basiselterngeld at the same time?"</p></li>
+    <li><div class="head"><h3>Personal data is swapped for placeholders</h3><span class="who code">Code</span></div><p>Names, address, tax ID and IBAN become labels such as [NAME_1] before anything leaves the server.</p></li>
+    <li><div class="head"><h3>A router picks the right model</h3><span class="who code">Code</span></div><p>Simple questions go to a fast, cheap model. Hard planning questions go to a stronger one.</p></li>
+    <li><div class="head"><h3>The assistant gathers facts</h3><span class="who ai">AI</span></div><p>It searches the knowledge base and calls tools, for example the estimate or the plan check, instead of guessing.</p></li>
+    <li><div class="head"><h3>The answer is written with sources</h3><span class="who ai">AI</span></div><p>Each claim carries a link to the passage it came from. Your real names are put back before you see it.</p></li>
+    <li><div class="head"><h3>A second model fact-checks the answer</h3><span class="who ai">AI</span></div><p>A model from a different vendor compares every claim with the evidence and flags anything unsupported.</p></li>
+    <li><div class="head"><h3>You rate the answer</h3><span class="who you">You</span></div><p>Thumbs up or down. The ratings feed the Metrics page.</p></li>
+  </ol>
+</section>
+
+<section id="upload">
+  <span class="eyebrow">Workflow 2</span>
+  <h2>What happens when you upload a document</h2>
+  <ol class="flow">
+    <li><div class="head"><h3>You upload a payslip or certificate</h3><span class="who you">You</span></div><p>A PDF or a photo, up to 10 MB.</p></li>
+    <li><div class="head"><h3>The document is read</h3><span class="who ai">AI</span></div><p>The model returns the document type, which parent it belongs to, and the values it found, each with a confidence score.</p></li>
+    <li><div class="head"><h3>It is scanned for hidden instructions</h3><span class="who code">Code</span><span class="who ai">AI</span></div><p>If a document tries to give orders to the AI, it is quarantined and none of its values are used.</p></li>
+    <li><div class="head"><h3>Values become suggestions</h3><span class="who code">Code</span></div><p>Only values the model is reasonably sure about are offered, each labelled with the document it came from.</p></li>
+    <li><div class="head"><h3>You accept or reject each one</h3><span class="who you">You</span></div><p>Nothing is written into your application without your confirmation.</p></li>
+  </ol>
+</section>
+
+<section id="knowledge">
+  <span class="eyebrow">Workflow 3</span>
+  <h2>How the knowledge base is built and searched</h2>
+  <p>This is the part usually called RAG. It is prepared once, before anyone uses the app.</p>
+  <div class="facts">
+    <span><b>24</b>sources</span>
+    <span><b>1,104</b>text pieces</span>
+    <span><b>9</b>official</span>
+    <span><b>13</b>community</span>
+    <span><b>1</b>law (BEEG)</span>
+    <span><b>1</b>the form itself</span>
+  </div>
+  <ol class="flow">
+    <li><div class="head"><h3>Collect the sources</h3><span class="who code">Code</span></div><p>Web pages and PDFs are downloaded. Menus, footers and cookie banners are removed.</p></li>
+    <li><div class="head"><h3>Cut them into pieces</h3><span class="who code">Code</span></div><p>Web pages are cut at headings, the law at each paragraph (§), PDFs at each page. Long pieces are split to about 1,100 characters, with a small overlap.</p></li>
+    <li><div class="head"><h3>Turn each piece into numbers</h3><span class="who ai">AI</span></div><p>An embedding model converts the meaning of each piece into a list of numbers. It works across German and English.</p></li>
+    <li><div class="head"><h3>Search when a question arrives</h3><span class="who code">Code</span></div><p>The question is converted the same way and compared with every piece. The score combines meaning, matching keywords and a small bonus for official sources.</p></li>
+    <li><div class="head"><h3>Hand the best pieces to the assistant</h3><span class="who code">Code</span></div><p>At most two pieces per source, so one website cannot dominate the answer.</p></li>
+  </ol>
+</section>
+
+<section id="planner">
+  <span class="eyebrow">Workflow 4</span>
+  <h2>How the month planner works</h2>
+  <p>No AI is involved here. The planner is pure calculation.</p>
+  <div class="plan">
+    <div class="eyebrow">Example plan · months of the child's life (LM) 1 to 14</div>
+    <div class="row">
+      <b>Anna (birth parent): rests for 6 months</b>
+      <div class="months"><span class="beg">1</span><span class="beg">2</span><span class="beg">3</span><span class="beg">4</span><span class="beg">5</span><span class="beg">6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span></div>
+    </div>
+    <div class="row">
+      <b>Ben: takes over from month 7</b>
+      <div class="months"><span class="beg">1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span class="beg">7</span><span class="beg">8</span><span class="beg">9</span><span class="beg">10</span><span class="beg">11</span><span class="beg">12</span><span class="beg">13</span><span>14</span></div>
+    </div>
+    <div class="key">
+      <span><i style="background:var(--beg-bg);border:1px solid var(--beg)"></i>Basiselterngeld (BEG)</span>
+      <span><i style="background:var(--egp-bg);border:1px solid var(--egp)"></i>ElterngeldPlus (EGP)</span>
+      <span><i style="background:var(--pb-bg);border:1px solid var(--pb)"></i>Partnership bonus (PB)</span>
+    </div>
+    <p class="note">6 + 8 = 14 Basis months, which is exactly the budget for two parents. Shown with the app's fictional demo family.</p>
+  </div>
+  <ol class="flow">
+    <li><div class="head"><h3>Salaries come from earlier steps</h3><span class="who code">Code</span></div><p>Income before the birth and planned part-time work are taken from the income sections, so nothing is typed twice.</p></li>
+    <li><div class="head"><h3>You colour the months</h3><span class="who you">You</span></div><p>For each parent and month: Basiselterngeld, ElterngeldPlus, partnership bonus, or nothing.</p></li>
+    <li><div class="head"><h3>Every month gets a price</h3><span class="who code">Code</span></div><p>Roughly 65 % of the lost net income, between 300 and 1,800 euros for Basis and half of that for Plus.</p></li>
+    <li><div class="head"><h3>The budget is counted</h3><span class="who code">Code</span></div><p>Two parents share 14 Basis months. Two ElterngeldPlus months count as one Basis month.</p></li>
+    <li><div class="head"><h3>The plan is checked against the law</h3><span class="who code">Code</span></div><p>For example: the bonus needs 24 to 32 working hours a week, and the mother's protected months count as Basis months.</p></li>
+    <li><div class="head"><h3>"Best plan" searches the options</h3><span class="who code">Code</span></div><p>It tries the valid combinations and shows the one with the most money, and the most evenly shared one.</p></li>
+  </ol>
+</section>
+
+<section id="pipeline">
+  <span class="eyebrow">Under the hood</span>
+  <h2>The technical process in the background</h2>
+  <h3>When you ask the assistant a question</h3>
+  <p>One chat question, followed from the browser through the server and back. The dashed box is the outside model provider. Only text with placeholders crosses into it.</p>
+  <figure>
+    <div class="scroll">
+      <svg class="diagram" viewBox="0 0 800 720" role="img" aria-label="Flowchart of one chat request: the browser sends a question to the server, which masks personal data, picks a model, runs an agent loop between the chat model and server-side tools, guards the output, fact-checks it with a judge model, logs the trace and returns the answer to the browser.">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head" d="M0 0 L10 5 L0 10 z"/></marker>
+        </defs>
+
+        <!-- lanes -->
+        <rect class="d-lane" x="16" y="88" width="512" height="544" rx="10"/>
+        <rect class="d-lane out" x="560" y="88" width="224" height="544" rx="10"/>
+        <text class="d-h" x="30" y="112">YOUR SERVER</text>
+        <text class="d-s" x="30" y="130" style="text-anchor:start">real data stays here</text>
+        <text class="d-h" x="574" y="112">MODEL PROVIDER</text>
+        <text class="d-s" x="574" y="130" style="text-anchor:start">OpenRouter · sees placeholders only</text>
+
+        <!-- browser in -->
+        <rect class="d-you" x="290" y="24" width="220" height="48" rx="8"/>
+        <text class="d-t" x="400" y="44">Browser</text>
+        <text class="d-s" x="400" y="60">you type a question</text>
+        <path class="d-a" d="M400 72 V110" marker-end="url(#ah)"/>
+        <text class="d-l" x="446" y="96">question</text>
+
+        <!-- privacy filter -->
+        <rect class="d-code" x="290" y="112" width="220" height="48" rx="8"/>
+        <text class="d-t" x="400" y="132">Privacy filter</text>
+        <text class="d-s" x="400" y="148">names, IBAN → [NAME_1]</text>
+        <path class="d-a" d="M400 160 V198" marker-end="url(#ah)"/>
+
+        <!-- router + embedding -->
+        <rect class="d-code" x="290" y="200" width="220" height="48" rx="8"/>
+        <text class="d-t" x="400" y="220">Router</text>
+        <text class="d-s" x="400" y="236">picks fast, standard or strong</text>
+        <rect class="d-ai" x="574" y="200" width="196" height="48" rx="8"/>
+        <text class="d-t" x="672" y="220">Embedding model</text>
+        <text class="d-s" x="672" y="236">text → vector</text>
+        <path class="d-a" d="M510 216 H572" marker-end="url(#ah)"/>
+        <text class="d-l" x="542" y="210">text</text>
+        <path class="d-a" d="M574 234 H512" marker-end="url(#ah)"/>
+        <text class="d-l" x="542" y="248">vector</text>
+        <path class="d-a" d="M400 248 V286" marker-end="url(#ah)"/>
+
+        <!-- agent loop, chat model, tools -->
+        <rect class="d-code" x="290" y="288" width="220" height="64" rx="8"/>
+        <text class="d-t" x="400" y="316">Agent loop</text>
+        <text class="d-s" x="400" y="334">up to 8 rounds</text>
+        <rect class="d-ai" x="574" y="288" width="196" height="64" rx="8"/>
+        <text class="d-t" x="672" y="316">Chat model</text>
+        <text class="d-s" x="672" y="334">the size the router chose</text>
+        <path class="d-a" d="M510 308 H572" marker-end="url(#ah)"/>
+        <text class="d-l" x="542" y="302">prompt</text>
+        <path class="d-a" d="M574 334 H512" marker-end="url(#ah)"/>
+        <text class="d-l" x="542" y="348">reply</text>
+
+        <rect class="d-code" x="30" y="288" width="212" height="64" rx="8"/>
+        <text class="d-t" x="136" y="316">Tools (17)</text>
+        <text class="d-s" x="136" y="334">run on the server</text>
+        <path class="d-a" d="M290 308 H244" marker-end="url(#ah)"/>
+        <text class="d-l" x="266" y="302">call</text>
+        <path class="d-a" d="M242 334 H288" marker-end="url(#ah)"/>
+        <text class="d-l" x="266" y="348">result</text>
+
+        <!-- what the tools read -->
+        <path class="d-a" d="M136 352 V390" marker-end="url(#ah)"/>
+        <text class="d-l" x="166" y="376">reads</text>
+        <rect class="d-code" x="30" y="392" width="212" height="44" rx="8"/>
+        <text class="d-t" x="136" y="410">Knowledge base</text>
+        <text class="d-s" x="136" y="426">1,104 chunks, risky ones dropped</text>
+        <rect class="d-code" x="30" y="442" width="212" height="44" rx="8"/>
+        <text class="d-t" x="136" y="460">Rules engine</text>
+        <text class="d-s" x="136" y="476">estimate, plan check, form status</text>
+        <rect class="d-code" x="30" y="492" width="212" height="44" rx="8"/>
+        <text class="d-t" x="136" y="510">Your data</text>
+        <text class="d-s" x="136" y="526">answers, notes, uploads</text>
+
+        <!-- output guard -->
+        <path class="d-a" d="M400 352 V390" marker-end="url(#ah)"/>
+        <text class="d-l" x="452" y="376">draft answer</text>
+        <rect class="d-code" x="290" y="392" width="220" height="48" rx="8"/>
+        <text class="d-t" x="400" y="412">Output guard</text>
+        <text class="d-s" x="400" y="428">link check, names put back</text>
+        <path class="d-a" d="M400 440 V478" marker-end="url(#ah)"/>
+
+        <!-- fact check + judge -->
+        <rect class="d-code" x="290" y="480" width="220" height="48" rx="8"/>
+        <text class="d-t" x="400" y="500">Fact-check</text>
+        <text class="d-s" x="400" y="516">claims compared with evidence</text>
+        <rect class="d-ai" x="574" y="480" width="196" height="48" rx="8"/>
+        <text class="d-t" x="672" y="500">Judge model</text>
+        <text class="d-s" x="672" y="516">from a different vendor</text>
+        <path class="d-a" d="M510 496 H572" marker-end="url(#ah)"/>
+        <text class="d-l" x="542" y="490">claims</text>
+        <path class="d-a" d="M574 514 H512" marker-end="url(#ah)"/>
+        <text class="d-l" x="542" y="528">verdict</text>
+        <path class="d-a" d="M400 528 V566" marker-end="url(#ah)"/>
+
+        <!-- trace -->
+        <rect class="d-code" x="290" y="568" width="220" height="48" rx="8"/>
+        <text class="d-t" x="400" y="588">Trace log</text>
+        <text class="d-s" x="400" y="604">every call, tokens and cost</text>
+        <path class="d-a" d="M400 616 V654" marker-end="url(#ah)"/>
+        <text class="d-l" x="440" y="646">verdict</text>
+
+        <!-- streamed answer back to the browser -->
+        <path class="d-a" d="M290 416 H266 V680 H288" marker-end="url(#ah)"/>
+        <text class="d-l" x="196" y="574">answer,</text>
+        <text class="d-l" x="196" y="590">streamed live</text>
+
+        <!-- browser out -->
+        <rect class="d-you" x="290" y="656" width="220" height="48" rx="8"/>
+        <text class="d-t" x="400" y="676">Browser</text>
+        <text class="d-s" x="400" y="692">answer, sources, verdict</text>
+      </svg>
+    </div>
+    <figcaption>One chat request. Blue boxes are fixed code on the server, pink boxes are AI models at the provider, green is the browser. The agent loop repeats "ask the model, run a tool" until the model writes an answer instead of asking for another tool.</figcaption>
+  </figure>
+
+  <h3>While you fill in the form</h3>
+  <p>Form filling is almost all fixed code. A model is involved in only two places: suggesting values from documents, and the optional review at the end.</p>
+  <figure>
+    <div class="scroll">
+      <svg class="diagram" viewBox="0 0 800 736" role="img" aria-label="Flowchart of form filling: an answer typed in the browser updates the screen at once and re-runs the rules engine, then is saved to the server, where it is queued, applied with its origin, completed by auto-fill and written to the user's state file. At the end the server runs checks, an optional AI review, and writes the answers onto the official PDF.">
+        <defs>
+          <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head" d="M0 0 L10 5 L0 10 z"/></marker>
+        </defs>
+
+        <!-- lanes -->
+        <rect class="d-lane" x="16" y="88" width="256" height="632" rx="10"/>
+        <rect class="d-lane" x="288" y="88" width="256" height="632" rx="10"/>
+        <rect class="d-lane out" x="576" y="88" width="208" height="632" rx="10"/>
+        <text class="d-h" x="30" y="112">BROWSER</text>
+        <text class="d-h" x="302" y="112">YOUR SERVER</text>
+        <text class="d-h" x="590" y="112">MODEL PROVIDER</text>
+
+        <!-- browser: type, instant update, rules engine -->
+        <rect class="d-you" x="30" y="128" width="228" height="48" rx="8"/>
+        <text class="d-t" x="144" y="148">You type an answer</text>
+        <text class="d-s" x="144" y="164">one field at a time</text>
+        <path class="d-a" d="M144 176 V214" marker-end="url(#ah3)"/>
+
+        <rect class="d-code" x="30" y="216" width="228" height="48" rx="8"/>
+        <text class="d-t" x="144" y="236">Screen updates at once</text>
+        <text class="d-s" x="144" y="252">local copy, no waiting</text>
+        <path class="d-a" d="M144 264 V302" marker-end="url(#ah3)"/>
+
+        <rect class="d-code" x="30" y="304" width="228" height="48" rx="8"/>
+        <text class="d-t" x="144" y="324">Rules engine</text>
+        <text class="d-s" x="144" y="340">which steps show, what is missing</text>
+
+        <!-- save to server -->
+        <path class="d-a" d="M258 240 H300" marker-end="url(#ah3)"/>
+        <text class="d-l" x="280" y="232">save</text>
+
+        <rect class="d-code" x="302" y="216" width="228" height="48" rx="8"/>
+        <text class="d-t" x="416" y="236">Save queue</text>
+        <text class="d-s" x="416" y="252">one write at a time</text>
+        <path class="d-a" d="M416 264 V302" marker-end="url(#ah3)"/>
+
+        <rect class="d-code" x="302" y="304" width="228" height="48" rx="8"/>
+        <text class="d-t" x="416" y="324">Apply the answer</text>
+        <text class="d-s" x="416" y="340">notes where the value came from</text>
+        <path class="d-a" d="M416 352 V390" marker-end="url(#ah3)"/>
+
+        <rect class="d-code" x="302" y="392" width="228" height="48" rx="8"/>
+        <text class="d-t" x="416" y="412">Auto-fill</text>
+        <text class="d-s" x="416" y="428">fills empty fields from known values</text>
+        <path class="d-a" d="M416 440 V478" marker-end="url(#ah3)"/>
+
+        <!-- AI suggestions feed auto-fill -->
+        <rect class="d-ai" x="590" y="392" width="180" height="48" rx="8"/>
+        <text class="d-t" x="680" y="412">AI suggestions</text>
+        <text class="d-s" x="680" y="428">read from your documents</text>
+        <path class="d-a" d="M590 416 H532" marker-end="url(#ah3)"/>
+        <text class="d-l" x="561" y="408">values</text>
+
+        <!-- state file -->
+        <rect class="d-code" x="302" y="480" width="228" height="48" rx="8"/>
+        <text class="d-t" x="416" y="500">Saved file</text>
+        <text class="d-s" x="416" y="516">one private folder per user</text>
+        <path class="d-a" d="M302 504 H260" marker-end="url(#ah3)"/>
+        <text class="d-l" x="280" y="496">ok</text>
+        <rect class="d-code" x="30" y="480" width="228" height="48" rx="8"/>
+        <text class="d-t" x="144" y="500">Header shows "saved"</text>
+        <text class="d-s" x="144" y="516">you can log out and resume</text>
+
+        <!-- finish: checks, AI review, PDF -->
+        <path class="d-a" d="M416 528 V566" marker-end="url(#ah3)"/>
+        <text class="d-l" x="462" y="552">at the end</text>
+        <rect class="d-code" x="302" y="568" width="228" height="48" rx="8"/>
+        <text class="d-t" x="416" y="588">Checks</text>
+        <text class="d-s" x="416" y="604">missing fields, IBAN, month plan</text>
+        <rect class="d-ai" x="590" y="568" width="180" height="48" rx="8"/>
+        <text class="d-t" x="680" y="588">AI review</text>
+        <text class="d-s" x="680" y="604">sees masked answers</text>
+        <path class="d-a" d="M530 584 H588" marker-end="url(#ah3)"/>
+        <text class="d-l" x="560" y="578">answers</text>
+        <path class="d-a" d="M590 602 H532" marker-end="url(#ah3)"/>
+        <text class="d-l" x="560" y="616">findings</text>
+        <path class="d-a" d="M416 616 V654" marker-end="url(#ah3)"/>
+
+        <rect class="d-code" x="302" y="656" width="228" height="48" rx="8"/>
+        <text class="d-t" x="416" y="676">PDF filler</text>
+        <text class="d-s" x="416" y="692">writes onto the official form</text>
+        <path class="d-a" d="M302 680 H260" marker-end="url(#ah3)"/>
+        <text class="d-l" x="280" y="672">PDF</text>
+        <rect class="d-you" x="30" y="656" width="228" height="48" rx="8"/>
+        <text class="d-t" x="144" y="676">Finished application</text>
+        <text class="d-s" x="144" y="692">print, sign and post</text>
+      </svg>
+    </div>
+    <figcaption>One answer, from keystroke to saved file, and then the finish. The rules engine runs in the browser so the list of steps changes the moment you answer. Saving waits 0.4 seconds after your last keystroke, so fast typing causes one save, not many.</figcaption>
+  </figure>
+
+  <h3>Before any question: building the search index</h3>
+  <figure>
+    <div class="scroll">
+      <svg class="diagram" viewBox="0 0 800 96" role="img" aria-label="Flowchart of the index build: 24 sources are cleaned, cut into chunks, converted to vectors by an embedding model and saved as index files.">
+        <defs>
+          <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head" d="M0 0 L10 5 L0 10 z"/></marker>
+        </defs>
+        <rect class="d-code" x="12" y="24" width="136" height="48" rx="8"/>
+        <text class="d-t" x="80" y="44">24 sources</text>
+        <text class="d-s" x="80" y="60">web pages, PDFs</text>
+        <path class="d-a" d="M148 48 H170" marker-end="url(#ah2)"/>
+        <rect class="d-code" x="172" y="24" width="136" height="48" rx="8"/>
+        <text class="d-t" x="240" y="44">Clean</text>
+        <text class="d-s" x="240" y="60">menus, banners out</text>
+        <path class="d-a" d="M308 48 H330" marker-end="url(#ah2)"/>
+        <rect class="d-code" x="332" y="24" width="136" height="48" rx="8"/>
+        <text class="d-t" x="400" y="44">Chunk</text>
+        <text class="d-s" x="400" y="60">by heading, §, page</text>
+        <path class="d-a" d="M468 48 H490" marker-end="url(#ah2)"/>
+        <rect class="d-ai" x="492" y="24" width="136" height="48" rx="8"/>
+        <text class="d-t" x="560" y="44">Embed</text>
+        <text class="d-s" x="560" y="60">1,024 numbers each</text>
+        <path class="d-a" d="M628 48 H650" marker-end="url(#ah2)"/>
+        <rect class="d-code" x="652" y="24" width="136" height="48" rx="8"/>
+        <text class="d-t" x="720" y="44">Index files</text>
+        <text class="d-s" x="720" y="60">1,104 chunks</text>
+      </svg>
+    </div>
+    <figcaption>The index is built once and saved with the app. A chat question only runs the last part: embed the question, then compare it with the saved vectors.</figcaption>
+  </figure>
+</section>
+
+<section id="safety">
+  <span class="eyebrow">Trust</span>
+  <h2>Safety nets</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Risk</th><th>What the app does about it</th></tr></thead>
+      <tbody>
+        <tr><td>The AI makes something up</td><td>Answers must cite sources, and a second model checks each claim against them.</td></tr>
+        <tr><td>The AI changes your form</td><td>It can only propose values. You accept or reject every one.</td></tr>
+        <tr><td>A wrong legal decision</td><td>Entitlement rules are fixed code, so the wording of an AI answer cannot change them.</td></tr>
+        <tr><td>Personal data leaves the server</td><td>Names, address and ID numbers are replaced with placeholders first.</td></tr>
+        <tr><td>A document tricks the AI</td><td>Uploads and web pages are scanned for hidden instructions and quarantined if flagged.</td></tr>
+        <tr><td>Costs run away</td><td>Cheap models handle easy questions, and every call is logged with its cost.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Limits to know: the app covers Hessen only, the interface is English, the login is a demo login, and the result is a PDF to print and sign rather than an online submission. The estimate is a guide, not a decision by the Elterngeld office.</p>
+</section>
+
+</div>
+</body>
+</html>
