@@ -1,10 +1,11 @@
 import { promises as fs } from "fs";
 import path from "path";
-import { MODELS, PATHS } from "../config";
+import { MODELS, PATHS, isOfficialHost } from "../config";
 import { embed } from "./embed";
 import { chunkHtml, chunkPdf, type RawChunk } from "./extract";
 import { loadAll, saveDir, type Chunk, type IndexFile } from "./store";
 import type { SourceDef } from "./sources";
+import { scanText, type ScanResult } from "../security/injection";
 
 const UA = "Mozilla/5.0 (compatible; ElternPilot-learning-project/0.1)";
 const MAX_BYTES = 8_000_000;
@@ -95,7 +96,7 @@ export async function ingestUrl(url: string, title: string, why: string) {
   const existing = all.sources.find((s) => s.url === url);
   if (existing) return { alreadyIndexed: true, sourceId: existing.id, added: 0, chunkIds: all.chunks.filter((c) => c.sourceId === existing.id).map((c) => c.id), cost: 0 };
   const host = new URL(url).hostname.replace(/^www\./, "");
-  const official = /(\.bund\.de|gesetze-im-internet\.de|familienportal\.de|familienatlas\.de|hessen\.de|bmfsfj\.de|bmbfsfj\.bund\.de|berlin\.de|elterngeld-digital\.de)$/.test(host);
+  const official = isOfficialHost(host);
   const src: SourceDef = {
     id: `web-${host.replace(/[^a-z0-9]/gi, "-")}-${Date.now().toString(36)}`,
     title: title || host,
@@ -110,6 +111,12 @@ export async function ingestUrl(url: string, title: string, why: string) {
   const { bytes, contentType } = await safeFetch(url);
   const raw = (await chunkSource(src, bytes, contentType)).slice(0, 60);
   if (!raw.length) throw new Error("No readable text found on that page");
+  // Prompt-injection check BEFORE the page can reach the public index (and therefore every future answer).
+  const security = await scanText(raw.map((r) => r.text).join("\n\n"), url, { llm: true });
+  if (security.blocked) {
+    await quarantine(url, title, security);
+    return { alreadyIndexed: false, rejected: true as const, sourceId: src.id, added: 0, chunkIds: [] as string[], cost: security.cost, security };
+  }
   const chunks = toChunks(src, raw, "agent");
   const e = await embed(chunks.map(embedText));
   // append to agent-added index
@@ -128,5 +135,27 @@ export async function ingestUrl(url: string, title: string, why: string) {
   idx.chunks.push(...chunks);
   vecs.push(...e.vectors);
   await saveDir(dir, idx, vecs);
-  return { alreadyIndexed: false, sourceId: src.id, kind: src.kind, trust: src.trust, added: chunks.length, chunkIds: chunks.map((c) => c.id), cost: e.cost };
+  return { alreadyIndexed: false, sourceId: src.id, kind: src.kind, trust: src.trust, added: chunks.length, chunkIds: chunks.map((c) => c.id), cost: e.cost + security.cost, security };
+}
+
+/** Rejected pages are logged (not indexed) so they can be inspected in the Security tab. */
+async function quarantine(url: string, title: string, security: ScanResult) {
+  const file = path.join(PATHS.agentIndexDir, "quarantine.json");
+  let list: unknown[] = [];
+  try {
+    list = JSON.parse(await fs.readFile(file, "utf8"));
+  } catch {
+    /* first entry */
+  }
+  list.push({ url, title, at: new Date().toISOString(), security });
+  await fs.mkdir(PATHS.agentIndexDir, { recursive: true });
+  await fs.writeFile(file, JSON.stringify(list.slice(-100), null, 1));
+}
+
+export async function readQuarantine(): Promise<{ url: string; title: string; at: string; security: ScanResult }[]> {
+  try {
+    return JSON.parse(await fs.readFile(path.join(PATHS.agentIndexDir, "quarantine.json"), "utf8"));
+  } catch {
+    return [];
+  }
 }

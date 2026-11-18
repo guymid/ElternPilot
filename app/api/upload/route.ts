@@ -5,6 +5,7 @@ import { addProposals, appendTrace, newId, readState, remember, updateState, UPL
 import type { ParentKey } from "@/lib/form/types";
 import { findField } from "@/lib/form/engine";
 import { forgetUpload, normalizeValue } from "@/lib/form/autofill";
+import { heuristicScan, scanText } from "@/lib/security/injection";
 
 const MAX = 10 * 1024 * 1024;
 
@@ -29,6 +30,8 @@ export async function POST(req: Request) {
   let result: Awaited<ReturnType<typeof extractDocument>> | null = null;
   let error: string | undefined;
   let stored = false;
+  let securityCost = 0;
+  let securityEvent: Record<string, unknown> | undefined;
   try {
     const state = await readState();
     result = await extractDocument({ filename: file.name, mime, bytes, answers: state.answers, parentHint });
@@ -37,18 +40,40 @@ export async function POST(req: Request) {
     if (!upload.parent && (ex.parent === "A" || ex.parent === "B")) upload.parent = ex.parent as ParentKey;
     upload.summary = ex.summary;
     upload.extracted = { fields: ex.fields, warnings: ex.warnings };
+    // Prompt-injection check: two independent signals (extractor report + heuristics), confirmed by the classifier.
+    const quotes = ex.aiDirectedInstructions ?? [];
+    const h = heuristicScan(result.textPreview);
+    if (quotes.length || h.risk !== "none") {
+      const scan = await scanText(quotes.length ? `${quotes.join("\n")}\n---\n${result.textPreview.slice(0, 6000)}` : result.textPreview, `upload:${id}`, { llm: true });
+      securityCost = scan.cost;
+      const blocked = scan.blocked || (quotes.length > 0 && scan.classifier?.verdict !== "safe");
+      upload.security = {
+        blocked,
+        reasons: [...scan.heuristics.map((m) => m.label), ...(scan.classifier ? [`Classifier: ${scan.classifier.verdict} – ${scan.classifier.reason}`] : [])],
+        quotes: [...new Set([...quotes, ...(scan.classifier?.evidence ? [scan.classifier.evidence] : [])])].slice(0, 5),
+      };
+      securityEvent = { stage: "upload", action: blocked ? "document quarantined: no proposals, no memory" : "checked – not blocked", file: file.name, extractorQuotes: quotes, scan };
+      if (blocked) {
+        upload.extracted = { fields: ex.fields, warnings: ["Contains instructions aimed at an AI – its values were NOT used. Check this document carefully.", ...ex.warnings] };
+        upload.summary = `QUARANTINED (contains instructions aimed at an AI). ${ex.summary}`;
+      }
+    }
     // the upload must be in the state before its proposals, so auto-fill can name the source document
     await updateState((s) => void s.uploads.push(upload));
     stored = true;
-    await addProposals(
-      ex.fields
-        .filter((f) => f.confidence >= 0.5)
-        .flatMap((f) => {
-          const n = normalizeValue(findField(f.key)!.field, f.value);
-          return n.ok ? [{ key: f.key, label: f.label, value: n.value, confidence: f.confidence, reason: `Read from “${file.name}” (confidence ${Math.round(f.confidence * 100)} %)`, sources: [`upload:${id}`], origin: "extraction" as const }] : [];
-        }),
-    );
-    await remember(`Uploaded document “${file.name}”: ${ex.summary}`, `upload:${id}`, upload.parent);
+    // Quarantine: a hijacked extraction could propose e.g. an attacker's IBAN, and a poisoned summary in memory
+    // would reach every later chat answer – so a blocked document creates neither.
+    if (!upload.security?.blocked) {
+      await addProposals(
+        ex.fields
+          .filter((f) => f.confidence >= 0.5)
+          .flatMap((f) => {
+            const n = normalizeValue(findField(f.key)!.field, f.value);
+            return n.ok ? [{ key: f.key, label: f.label, value: n.value, confidence: f.confidence, reason: `Read from “${file.name}” (confidence ${Math.round(f.confidence * 100)} %)`, sources: [`upload:${id}`], origin: "extraction" as const }] : [];
+          }),
+      );
+      await remember(`Uploaded document “${file.name}”: ${ex.summary}`, `upload:${id}`, upload.parent);
+    }
   } catch (e) {
     error = (e as Error).message;
   }
@@ -57,9 +82,10 @@ export async function POST(req: Request) {
   await appendTrace([
     { runId, t: 0, type: "run_start", message: `Document upload: ${file.name}`, model: result?.model ?? "-", step: "documents" },
     { runId, t: Date.now() - t0, type: result ? "extraction" : "error", ...(result ? { model: result.model, inputTokens: result.usage?.input_tokens, outputTokens: result.usage?.output_tokens, cost: result.cost, extraction: result.extraction } : { message: error }) },
-    { runId, t: Date.now() - t0, type: "final", text: result ? result.extraction.summary : `Extraction failed: ${error}`, cost: result?.cost ?? 0, ms: Date.now() - t0 },
+    ...(securityEvent ? [{ runId, t: Date.now() - t0, type: "security", ...securityEvent }] : []),
+    { runId, t: Date.now() - t0, type: "final", text: result ? (upload.summary ?? result.extraction.summary) : `Extraction failed: ${error}`, cost: (result?.cost ?? 0) + securityCost, ms: Date.now() - t0 },
   ]);
-  return Response.json({ upload, extraction: result?.extraction, cost: result?.cost, error, state: await readState() });
+  return Response.json({ upload, extraction: result?.extraction, cost: (result?.cost ?? 0) + securityCost, error, state: await readState() });
 }
 
 export async function GET(req: Request) {

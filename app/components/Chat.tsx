@@ -147,6 +147,7 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
             <div key={i} className="mr-4 rounded-xl rounded-bl-sm bg-zinc-100 px-3 py-2 dark:bg-zinc-800">
               <Markdown text={m.content} citations={m.citations} />
               {m.judge && <JudgeBadge j={m.judge} />}
+              {m.runId && <FeedbackBar runId={m.runId} feedback={m.feedback} onSaved={api.refresh} />}
             </div>
           ),
         )}
@@ -209,6 +210,52 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
           </Button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** Human feedback on one answer: 👍 / 👎 (+ optional comment). Feeds the Metrics tab (judge vs. human agreement). */
+function FeedbackBar({ runId, feedback, onSaved }: { runId: string; feedback?: ChatMsg["feedback"]; onSaved: () => Promise<unknown> | void }) {
+  const [open, setOpen] = useState(false);
+  const [comment, setComment] = useState(feedback?.comment ?? "");
+  const [saving, setSaving] = useState(false);
+  const send = async (rating: "up" | "down", text?: string) => {
+    setSaving(true);
+    try {
+      await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId, rating, comment: text }) });
+      await onSaved();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const btn = (active: boolean) => `rounded px-1.5 py-0.5 text-xs transition ${active ? "bg-zinc-300 dark:bg-zinc-600" : "opacity-60 hover:bg-zinc-200 hover:opacity-100 dark:hover:bg-zinc-700"}`;
+  return (
+    <div className="mt-1.5 text-[11px] text-zinc-500">
+      <div className="flex items-center gap-1">
+        <span className="mr-1">Helpful?</span>
+        <button aria-label="Good answer" title="Good answer" disabled={saving} className={btn(feedback?.rating === "up")} onClick={() => (setOpen(false), send("up"))}>
+          👍
+        </button>
+        <button aria-label="Bad answer" title="Bad answer – tell us why" disabled={saving} className={btn(feedback?.rating === "down")} onClick={() => (setOpen(true), feedback?.rating !== "down" && send("down"))}>
+          👎
+        </button>
+        {feedback && !open && <span className="ml-1">Thanks{feedback.comment ? " – comment saved" : ""}.</span>}
+      </div>
+      {open && (
+        <form
+          className="mt-1 flex gap-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send("down", comment);
+            setOpen(false);
+          }}
+        >
+          <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="What was wrong? (optional)" className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-950" />
+          <Button type="submit" variant="ghost" className="text-xs" disabled={saving}>
+            Save
+          </Button>
+        </form>
+      )}
     </div>
   );
 }

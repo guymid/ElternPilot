@@ -11,6 +11,8 @@ import { MyData } from "./MyData";
 import { Learn } from "./Learn";
 import { Planner } from "./Planner";
 import { Review } from "./Review";
+import { Metrics } from "./Metrics";
+import { Security } from "./Security";
 import { Button, Card, fmtEUR, fmtUSD } from "./ui";
 import { estimatePlan } from "@/lib/form/estimate";
 import { progress } from "@/lib/form/engine";
@@ -23,6 +25,8 @@ const TABS = [
   { id: "review", label: "✅ Review & PDF" },
   { id: "rag", label: "📚 Knowledge (RAG)" },
   { id: "trace", label: "🔍 Agent trace" },
+  { id: "metrics", label: "📈 Metrics" },
+  { id: "security", label: "🛡️ Security" },
   { id: "mydata", label: "🔒 My data" },
   { id: "learn", label: "🎓 How it works" },
 ];
@@ -161,6 +165,8 @@ function Workspace({ user, resumed }: { user: string; resumed?: boolean }) {
           )}
           {tab === "rag" && <RagExplorer />}
           {tab === "trace" && <Trace live={live} />}
+          {tab === "metrics" && <Metrics goTab={goTab} />}
+          {tab === "security" && <Security />}
           {tab === "mydata" && <MyData api={api} />}
           {tab === "learn" && <Learn goTab={goTab} />}
           <p className="mt-6 text-center text-[11px] text-zinc-400">ElternPilot is a learning project and gives information, not legal advice. Official form © Hessisches Amt für Versorgung und Soziales. Check everything with your Elterngeldstelle.</p>

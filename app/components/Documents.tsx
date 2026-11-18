@@ -134,6 +134,12 @@ export function Documents({ api }: { api: AppApi }) {
                       Delete
                     </Button>
                   </div>
+                  {u.security?.blocked && (
+                    <div className="mt-1 rounded border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+                      🛡️ <b>Quarantined – possible prompt injection.</b> This document contains text that tries to instruct the AI. No values were proposed and nothing was saved to memory.
+                      {u.security.quotes.length > 0 && <div className="mt-0.5 italic">“{u.security.quotes[0].slice(0, 200)}”</div>}
+                    </div>
+                  )}
                   {u.summary && <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{u.summary}</p>}
                   {ex?.warnings?.length ? <p className="mt-1 text-xs text-amber-700">⚠ {ex.warnings.join(" · ")}</p> : null}
                 </li>

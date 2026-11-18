@@ -17,6 +17,8 @@ const EXPLAIN: Record<string, [string, string]> = {
   review: ["✅ AI review", "Rules engine + retrieved sources + LLM with structured output."],
   judge_start: ["⚖️ Judge started", "The answer is already shown. A second model from a different vendor now checks it against the evidence of this run: retrieved chunks, tool results and known form answers."],
   judge: ["⚖️ LLM-as-judge", "The judge lists claims that are unsupported, contradicted or wrongly cited. Answers with no factual content are skipped to save cost. The verdict appears under the chat answer."],
+  security: ["🛡️ Security (prompt injection)", "Untrusted text (web page, document, retrieved chunk) contained instructions aimed at the AI, or the answer contained a link to an unknown domain. It was blocked, dropped or removed before it could do harm."],
+  feedback: ["🗳️ User feedback", "The user rated this answer. Ratings are compared with the LLM-as-judge verdict in the Metrics tab."],
   final: ["🏁 Final answer", "The final text, the sources it cites, total tokens and cost of this run."],
   error: ["⛔ Error", "Something failed – the agent reports it instead of guessing."],
 };
@@ -151,6 +153,42 @@ function EventCard({ e }: { e: TraceEvent }) {
             </table>
           </>
         );
+      case "feedback":
+        return (
+          <div className="text-sm">
+            {e.rating === "up" ? "👍 helpful" : "👎 not helpful"}
+            {e.comment ? <span className="text-zinc-600 dark:text-zinc-400"> – “{String(e.comment)}”</span> : null}
+          </div>
+        );
+      case "security": {
+        const scan = e.scan as { heuristics?: { label: string; excerpt: string }[]; classifier?: { verdict: string; reason: string; evidence: string } } | undefined;
+        const matches = (e.matches as { label: string; excerpt: string }[] | undefined) ?? scan?.heuristics ?? [];
+        const dropped = (e.dropped as { id: string; title: string; matches: { label: string }[] }[] | undefined) ?? [];
+        return (
+          <div className="space-y-1 text-sm">
+            <div>
+              <span className="rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">{String(e.stage)}</span> {String(e.action)}
+              {e.url || e.file ? <span className="text-xs text-zinc-500"> · {String(e.url ?? e.file)}</span> : null}
+            </div>
+            {dropped.map((d) => (
+              <div key={d.id} className="text-xs">
+                dropped <code>{d.id}</code> ({d.title}): {d.matches.map((m) => m.label).join(", ")}
+              </div>
+            ))}
+            {Array.isArray(e.removed) && <div className="text-xs">removed: {(e.removed as string[]).join(", ")}</div>}
+            {matches.map((m, k) => (
+              <div key={k} className="text-xs">
+                <b>{m.label}</b>: <span className="text-zinc-500">“{m.excerpt}”</span>
+              </div>
+            ))}
+            {scan?.classifier && (
+              <div className="text-xs">
+                classifier: <b>{scan.classifier.verdict}</b> – {scan.classifier.reason}
+              </div>
+            )}
+          </div>
+        );
+      }
       case "judge_start":
         return (
           <div className="text-xs text-zinc-500">

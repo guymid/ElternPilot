@@ -35,6 +35,8 @@ export interface Upload {
   docType?: string; // checklist doc id
   extracted?: Record<string, unknown>;
   summary?: string;
+  /** Prompt-injection scan of the document. Blocked documents create no proposals and no memory. */
+  security?: { blocked: boolean; reasons: string[]; quotes: string[] };
   createdAt: string;
 }
 
@@ -52,6 +54,8 @@ export interface ChatMsg {
     cost: number;
     ms: number;
   };
+  /** User rating of an assistant answer (also written to the trace, which survives "Clear chat"). */
+  feedback?: { rating: "up" | "down"; comment?: string; at: string };
   at: string;
 }
 
@@ -267,6 +271,15 @@ export async function appendTrace(events: TraceEvent[]) {
   if (!events.length) return;
   await fs.mkdir(await userDir(), { recursive: true });
   await fs.appendFile(await TRACES(), events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+}
+
+/** Timestamp of a run: run_start.at for new runs, otherwise decoded from the id (prefix_<base36 ms><4 random>). */
+export function runTime(runId: string, events: TraceEvent[] = []): number {
+  const at = events.find((e) => e.type === "run_start" && typeof e.at === "string")?.at as string | undefined;
+  if (at) return Date.parse(at);
+  const body = runId.slice(runId.indexOf("_") + 1, -4);
+  const ms = parseInt(body, 36);
+  return Number.isFinite(ms) ? ms : 0;
 }
 
 export async function readTraces(limitRuns = 30): Promise<TraceEvent[]> {

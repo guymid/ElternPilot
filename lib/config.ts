@@ -11,9 +11,15 @@ export const MODELS = {
   embedding: process.env.ELTERNPILOT_EMBED_MODEL ?? "baai/bge-m3",
   // LLM-as-judge for chat answers: deliberately a different vendor than the agent (no self-grading bias).
   judge: process.env.ELTERNPILOT_JUDGE_MODEL ?? "openai/gpt-6-luna",
+  // Prompt-injection classifier: also not the agent's model, so an attack tuned against one model is less likely to fool both.
+  guard: process.env.ELTERNPILOT_GUARD_MODEL ?? "openai/gpt-6-luna",
 };
 
 export const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
+
+/** Government / official Elterngeld domains (subdomains included): higher trust when researched, always allowed as links. */
+export const OFFICIAL_DOMAINS = ["bund.de", "gesetze-im-internet.de", "familienportal.de", "familienatlas.de", "hessen.de", "bmfsfj.de", "berlin.de", "elterngeld-digital.de"];
+export const isOfficialHost = (host: string) => OFFICIAL_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
 
 export function apiKey(): string {
   const k = process.env.OPENROUTER_API_KEY;
