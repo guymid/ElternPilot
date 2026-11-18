@@ -1,0 +1,11 @@
+{
+  "_comment": "Reference answers for rag/eval/questions.json (keyed by the English question). Used by ContextualPrecision/ContextualRecall. Rules for births from 01.04.2025. Have a teammate check them against the Hessen information sheet before relying on the scores. Questions without an entry are scored without these two metrics.",
+  "Can both parents receive Basiselterngeld at the same time?": "Only for at most one month, and only within the child's first 12 months of life. Exceptions apply, for example for multiple births, premature births or a child with a disability.",
+  "What is the income limit for Elterngeld?": "For births from 1 April 2025 there is no Elterngeld if the parents' taxable income (zu versteuerndes Einkommen) in the year before the birth was more than 175,000 euros. The same limit applies to couples and single parents.",
+  "How many hours per week may I work while receiving Elterngeld?": "You may work up to 32 hours per week on average in the month.",
+  "Partnership bonus requirements": "Both parents must work part-time at the same time, between 24 and 32 hours per week on average, for 2 to 4 consecutive months of the child's life. Each parent then receives 2 to 4 additional ElterngeldPlus months. Single parents can also claim it.",
+  "How far back can Elterngeld be paid retroactively?": "Elterngeld is paid retroactively for at most the last three months of life before the month in which the application is received.",
+  "What is the minimum and maximum Elterngeld amount?": "Basiselterngeld is at least 300 euros and at most 1,800 euros per month. ElterngeldPlus is half of that: at least 150 and at most 900 euros per month.",
+  "Does maternity benefit count against Elterngeld?": "Yes. Maternity benefit (Mutterschaftsgeld) and the employer's supplement paid after the birth are deducted from Basiselterngeld, and those months count as Basiselterngeld months of the mother.",
+  "What is the sibling bonus?": "Elterngeld increases by 10 percent, at least 75 euros per month (37.50 euros for ElterngeldPlus), if there is a sibling under 3, two siblings under 6, or a sibling with a disability under 14 in the household."
+}

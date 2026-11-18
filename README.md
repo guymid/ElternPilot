@@ -66,8 +66,22 @@ The selectable models are the rows in `lib/models.ts`; add a row to offer anothe
 
 Set the defaults with `ELTERNPILOT_AGENT_MODEL`, `ELTERNPILOT_FAST_MODEL`, `ELTERNPILOT_STRONG_MODEL`, `ELTERNPILOT_JUDGE_MODEL`, `ELTERNPILOT_GUARD_MODEL` and similar variables. A typical chat answer costs about $0.002.
 
+## Evaluation (DeepEval)
+
+The AI features are tested with [DeepEval](https://github.com/confident-ai/deepeval), a Python library. A TypeScript script runs the real app code on fixed test cases and exports the results as JSONL; pytest + DeepEval then score them.
+
+```bash
+npm run eval:setup                                  # once: Python venv + pinned packages in evals/.venv
+npm run eval                                        # export all suites, then score them
+npm run eval:export -- --suite rag,agent --limit 3  # cheap partial export
+npm run eval:test:free                              # only the free deterministic checks
+```
+
+Suites, metrics, thresholds and how to add cases: [evals/README.md](evals/README.md).
+
 ## Scripts
 
+- `npm run eval:export -- [--suite …] [--limit N]`: export test cases for DeepEval (see [evals/README.md](evals/README.md)).
 - `npx tsx scripts/test-fill.ts <outDir>`: fill the demo family's PDFs and print the rule checks.
 - `npx tsx scripts/test-planner-income.ts`: check the wizard order and that the month planner uses the salary answers from sections 11 and 13–16.
 - `python -I scripts/make_exampledocs.py exampledocs`: regenerate the fictional test documents (see [exampledocs/README.md](exampledocs/README.md)).
