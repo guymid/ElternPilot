@@ -1,0 +1,14 @@
+# dependencies
+node_modules
+
+# secrets
+.env*
+!.env.example
+
+# local user data written by the app (answers, uploads, memory, traces)
+.data/
+
+# Next.js build output and generated files
+.next/
+next-env.d.ts
+*.tsbuildinfo
