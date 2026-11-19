@@ -1,7 +1,8 @@
 "use client";
 import type { FieldDef } from "@/lib/form/types";
 import { ibanValid } from "@/lib/form/checks";
-import { displayValue, type FieldOrigin } from "@/lib/form/autofill";
+import { displayValue, normalizeValue, type FieldOrigin } from "@/lib/form/autofill";
+import { isEmpty } from "@/lib/form/engine";
 import { demoValueFor, taxIdValid } from "@/lib/form/demo";
 import { Icon, type IconName } from "./ui";
 
@@ -66,6 +67,16 @@ const DEMO_ORIGIN: FieldOrigin = { kind: "demo", label: "Demo data – a made-up
 
 type Sibling = { name?: string; birthDate?: string; disabilityDegree?: string };
 
+/** True when the field holds a usable value: not empty, in the right format and (tax ID, IBAN) passing the check digits. */
+function hasValidValue(field: FieldDef, value: unknown): boolean {
+  if (isEmpty(value) || (typeof value === "string" && !value.trim())) return false;
+  const n = normalizeValue(field, value);
+  if (!n.ok) return false;
+  if (field.type === "taxid") return taxIdValid(String(n.value));
+  if (field.type === "iban") return ibanValid(String(n.value));
+  return true;
+}
+
 const inputCls =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-zinc-700 dark:bg-zinc-950";
 
@@ -89,6 +100,9 @@ export function FieldInput({
   onChoose?: (v: unknown, o: FieldOrigin) => void;
 }) {
   const id = `f-${fieldKey}`;
+  // mandatory fields without a valid value get a red star and a faint red background
+  const missing = !!field.required && !hasValidValue(field, value);
+  const cls = missing ? inputCls.replace("bg-white", "bg-red-50").replace("dark:bg-zinc-950", "dark:bg-red-950/30") : inputCls;
   const v = value ?? "";
   let control: React.ReactNode;
   let warn: string | null = null;
@@ -106,7 +120,7 @@ export function FieldInput({
             ))}
           </div>
         ) : (
-          <select id={id} className={inputCls} value={String(v)} onChange={(e) => onChange(e.target.value)}>
+          <select id={id} className={cls} value={String(v)} onChange={(e) => onChange(e.target.value)}>
             <option value="">– please choose –</option>
             {field.options!.map((o) => (
               <option key={o.value} value={o.value}>
@@ -135,26 +149,26 @@ export function FieldInput({
       break;
     }
     case "date":
-      control = <input id={id} type="date" className={inputCls} value={String(v)} onChange={(e) => onChange(e.target.value)} />;
+      control = <input id={id} type="date" className={cls} value={String(v)} onChange={(e) => onChange(e.target.value)} />;
       break;
     case "number":
-      control = <input id={id} type="number" inputMode="decimal" className={inputCls} value={String(v)} onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))} placeholder={field.placeholder} />;
+      control = <input id={id} type="number" inputMode="decimal" className={cls} value={String(v)} onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))} placeholder={field.placeholder} />;
       break;
     case "taxid": {
       const digits = String(v).replace(/\D/g, "");
       if (digits && digits.length !== 11) warn = `${digits.length}/11 digits`;
       else if (digits && !taxIdValid(digits)) warn = "Tax ID check digit is not valid";
-      control = <input id={id} className={`${inputCls} font-mono tracking-widest`} maxLength={14} value={String(v)} onChange={(e) => onChange(e.target.value.replace(/[^\d ]/g, ""))} placeholder="12 345 678 901" />;
+      control = <input id={id} className={`${cls} font-mono tracking-widest`} maxLength={14} value={String(v)} onChange={(e) => onChange(e.target.value.replace(/[^\d ]/g, ""))} placeholder="12 345 678 901" />;
       break;
     }
     case "iban": {
       const clean = String(v).replace(/\s/g, "").toUpperCase();
       if (clean.length > 10 && !ibanValid(clean)) warn = "IBAN checksum is not valid";
-      control = <input id={id} className={`${inputCls} font-mono uppercase tracking-wider`} value={String(v)} onChange={(e) => onChange(e.target.value.toUpperCase())} placeholder="DE00 0000 0000 0000 0000 00" />;
+      control = <input id={id} className={`${cls} font-mono uppercase tracking-wider`} value={String(v)} onChange={(e) => onChange(e.target.value.toUpperCase())} placeholder="DE00 0000 0000 0000 0000 00" />;
       break;
     }
     case "textarea":
-      control = <textarea id={id} className={inputCls} rows={3} value={String(v)} onChange={(e) => onChange(e.target.value)} />;
+      control = <textarea id={id} className={cls} rows={3} value={String(v)} onChange={(e) => onChange(e.target.value)} />;
       break;
     case "siblings": {
       const list = (Array.isArray(v) ? v : []) as Sibling[];
@@ -163,9 +177,9 @@ export function FieldInput({
         <div className="space-y-2">
           {list.map((s, i) => (
             <div key={i} className="grid grid-cols-1 gap-2 rounded-lg border border-zinc-200 p-2 sm:grid-cols-[2fr_1.3fr_0.8fr_auto] dark:border-zinc-800">
-              <input className={inputCls} placeholder="Last name, first name(s)" value={s.name ?? ""} onChange={(e) => upd(i, { name: e.target.value })} />
-              <input className={inputCls} type="date" value={s.birthDate ?? ""} onChange={(e) => upd(i, { birthDate: e.target.value })} />
-              <input className={inputCls} placeholder="GdB (opt.)" value={s.disabilityDegree ?? ""} onChange={(e) => upd(i, { disabilityDegree: e.target.value })} />
+              <input className={cls} placeholder="Last name, first name(s)" value={s.name ?? ""} onChange={(e) => upd(i, { name: e.target.value })} />
+              <input className={cls} type="date" value={s.birthDate ?? ""} onChange={(e) => upd(i, { birthDate: e.target.value })} />
+              <input className={cls} placeholder="GdB (opt.)" value={s.disabilityDegree ?? ""} onChange={(e) => upd(i, { disabilityDegree: e.target.value })} />
               <button className="text-sm text-red-600" onClick={() => onChange(list.filter((_, j) => j !== i))}>
                 Remove
               </button>
@@ -181,8 +195,12 @@ export function FieldInput({
       break;
     }
     default:
-      control = <input id={id} className={inputCls} value={String(v)} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} />;
+      control = <input id={id} className={cls} value={String(v)} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} />;
   }
+
+  // choice buttons and checkbox lists have no box of their own: put them on a faint red panel instead
+  if (missing && (field.type === "multiselect" || (field.type === "select" && (field.options?.length ?? 0) <= 4)))
+    control = <div className="rounded-lg bg-red-50 p-2 dark:bg-red-950/30">{control}</div>;
 
   // no demo button once the field was pre-filled from a document, another field or the agent
   const prefilled = !!origin && origin.kind !== "you" && origin.kind !== "demo";
@@ -206,7 +224,7 @@ export function FieldInput({
     <div className="space-y-1.5">
       <label id={`${id}-l`} htmlFor={id} className="block text-sm font-medium text-zinc-800 dark:text-zinc-100">
         {field.label}
-        {field.required ? <span className="ml-0.5 text-red-600">*</span> : null}
+        {missing ? <span className="ml-0.5 text-red-600">*</span> : null}
         {field.estimateOnly ? <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-zinc-500 dark:bg-zinc-800">estimate only – not printed</span> : null}
       </label>
       {field.de ? <div className="-mt-1 text-xs italic text-zinc-500">Form: „{field.de}“</div> : null}
