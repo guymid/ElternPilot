@@ -402,6 +402,7 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
                 onAsked={() => setAsk(null)}
                 onLiveEvent={(e) => setLive((l) => [...l, e])}
                 currentStep={tab === "form" ? s.currentStep : undefined}
+                onDocuments={tab === "documents"}
                 admin={admin}
                 onCollapse={() => {
                   setChatOpen(false);

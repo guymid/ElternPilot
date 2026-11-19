@@ -16,6 +16,14 @@ const SUGGESTIONS = [
   "What do other parents say are common mistakes?",
 ];
 
+/** Shown on step 1 (Upload documents): the first general question, then questions about which documents help. */
+const DOCUMENT_SUGGESTIONS = [
+  SUGGESTIONS[0],
+  "Which payslips and income documents should I upload?",
+  "Which birth certificate does the Elterngeldstelle need?",
+  "What extra documents do self-employed parents need?",
+];
+
 /** Two or three questions that fit the step the user is looking at. */
 function stepSuggestions(inst: StepInstance | undefined): string[] {
   if (!inst) return [];
@@ -61,10 +69,11 @@ function plainSteps(live: TraceEvent[]): string[] {
 }
 
 /** `admin`: show the technical progress (routing, LLM calls, retrieval) and model details. Others see plain-language steps only. */
-export function Chat({ api, ask, onAsked, onLiveEvent, currentStep, onCollapse, admin = false }: { api: AppApi; ask: string | null; onAsked: () => void; onLiveEvent: (e: TraceEvent) => void; currentStep?: string; onCollapse?: () => void; admin?: boolean }) {
+export function Chat({ api, ask, onAsked, onLiveEvent, currentStep, onCollapse, admin = false, onDocuments = false }: { api: AppApi; ask: string | null; onAsked: () => void; onLiveEvent: (e: TraceEvent) => void; currentStep?: string; onCollapse?: () => void; admin?: boolean; onDocuments?: boolean }) {
   const s = api.state!;
   const stepInst = buildSteps(s.answers).find((x) => x.key === currentStep && x.visible);
   const stepQs = stepSuggestions(stepInst);
+  const baseQs = onDocuments ? DOCUMENT_SUGGESTIONS : SUGGESTIONS;
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState<TraceEvent[]>([]);
@@ -203,7 +212,7 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep, onCollapse, 
           <div className="space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
             <p>Hi! I can explain any step, answer questions with official sources and experiences of other parents, plan your months and read your documents.</p>
             <div className="flex flex-wrap gap-1.5">
-              {[...stepQs, ...SUGGESTIONS.filter((q) => !stepQs.includes(q))].slice(0, 5).map((q) => (
+              {[...stepQs, ...baseQs.filter((q) => !stepQs.includes(q))].slice(0, 5).map((q) => (
                 <button key={q} onClick={() => send(q)} className="rounded-full border border-zinc-300 px-2.5 py-1 text-xs hover:border-teal-500 dark:border-zinc-700">
                   {q}
                 </button>
