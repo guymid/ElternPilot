@@ -20,3 +20,4 @@ evals/exports*/
 __pycache__/
 .pytest_cache/
 evals/results/
+.DS_Store
