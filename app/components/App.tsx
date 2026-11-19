@@ -380,7 +380,7 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
             </div>
           ) : null}
           {tab === "form" && <Wizard key={wizardKey} api={api} onAsk={askAgent} goTab={goTab} />}
-          {tab === "documents" && <Documents api={api} />}
+          {tab === "documents" && <Documents api={api} onNext={() => openStage("fill")} />}
           {tab === "rag" && <RagExplorer />}
           {tab === "trace" && <Trace live={live} />}
           {tab === "metrics" && <Metrics goTab={goTab} />}
@@ -439,7 +439,7 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
 }
 
 // ---------------------------------------------------------------------------
-// Journey stepper: Fill in → Plan months → Documents → Review & PDF
+// Journey stepper: Documents → Fill in → Plan months → Review & PDF
 // ---------------------------------------------------------------------------
 const STAGE_ICON: Record<JourneyId, IconName> = { fill: "form", plan: "calendar", documents: "paperclip", review: "review" };
 

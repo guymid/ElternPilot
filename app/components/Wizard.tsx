@@ -121,7 +121,7 @@ export function Wizard({ api, onAsk, goTab }: { api: AppApi; onAsk: (msg: string
       <FirstRun
         onStart={() => {
           finishIntro();
-          go(visible[0].key);
+          goTab("documents"); // stage 1: upload documents, then fill in the form
         }}
         onDemo={() => {
           finishIntro();
@@ -287,9 +287,9 @@ function jumpToMissing(inst: StepInstance, a: Answers) {
 
 function FirstRun({ onStart, onDemo }: { onStart: () => void; onDemo: () => void }) {
   const stages: [IconName, string, string][] = [
-    ["form", "Fill in the form", "About your family, yourselves and your income – in English, step by step. Steps that don't apply to you are skipped automatically."],
+    ["paperclip", "Upload documents", "Photos or PDFs of your documents. ElternPilot reads them and fills in what it finds – you confirm every value."],
+    ["form", "Fill in the form", "About your family, yourselves and your income – in English, step by step. Values from your documents are already there; steps that don't apply to you are skipped."],
     ["calendar", "Plan your months", "Choose Basiselterngeld, ElterngeldPlus or partnership-bonus months for both parents, with live rule checks and an estimate."],
-    ["paperclip", "Upload documents", "Photos or PDFs of your documents. ElternPilot reads them and suggests values that you confirm."],
     ["review", "Review & print", "Rule checks, an AI review and the filled official Hessen PDF – one per applying parent."],
   ];
   const docs = ["Birth certificate marked “for Elterngeld”", "Tax ID (Steuer-ID) of each parent", "Health insurance name and number", "Payslips of the 12 months before the birth (or tax assessment if self-employed)", "IBAN of the account to be paid into", "If you work part-time during Elterngeld: your employer's confirmation"];

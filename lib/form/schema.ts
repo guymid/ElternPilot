@@ -825,7 +825,7 @@ export const STEPS: StepDef[] = [
     ragQuery: "Mitteilungspflichten Änderungen Unterschrift beider Elternteile Antrag",
     sources: [SRC.form, SRC.info],
     pdfPages: [7],
-    docs: [{ id: "signatures", label: "Sign the printed application – both parents sign each application", perParent: true }],
+    // no checklist entry: signatures can't be uploaded (Review and the PDF's "complete by hand" list remind about them)
     fields: [
       { id: "signPlace", label: "Place of signing", de: "Ort", type: "text", required: true },
       { id: "signDate", label: "Date of signing", de: "Datum", type: "date", required: true },

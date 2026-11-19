@@ -56,7 +56,7 @@ export function stepLabel(a: Answers, inst: StepInstance): string {
 }
 
 // ---------------------------------------------------------------------------
-// Journey: Fill in → Plan months → Documents → Review & PDF
+// Journey: Documents → Fill in → Plan months → Review & PDF
 // ---------------------------------------------------------------------------
 export type JourneyId = "fill" | "plan" | "documents" | "review";
 export type JourneyState = "done" | "active" | "todo" | "attention";
@@ -83,25 +83,25 @@ export function journey(a: Answers, uploads: UploadedDoc[] = []): JourneyStage[]
   const started = Object.keys(a).length > 0;
   return [
     {
-      id: "fill",
+      id: "documents",
       n: 1,
+      title: "Documents",
+      state: docs.length && docsDone === docs.length ? "done" : "todo",
+      detail: docs.length ? `${docsDone}/${docs.length} uploaded` : uploads.length ? `${uploads.length} uploaded` : started ? "none needed yet" : "upload what you have",
+    },
+    {
+      id: "fill",
+      n: 2,
       title: "Fill in",
       state: fillMissing === 0 ? "done" : "todo",
       detail: fillMissing === 0 ? "complete" : `${fill.filter((s) => s.complete).length}/${fill.length} steps`,
     },
     {
       id: "plan",
-      n: 2,
+      n: 3,
       title: "Plan months",
       state: planMissing === 0 && plan.length ? "done" : "todo",
       detail: planMissing === 0 && plan.length ? "planned" : "not planned yet",
-    },
-    {
-      id: "documents",
-      n: 3,
-      title: "Documents",
-      state: docs.length && docsDone === docs.length ? "done" : "todo",
-      detail: docs.length ? `${docsDone}/${docs.length} uploaded` : started ? "none needed yet" : "list builds as you go",
     },
     {
       id: "review",
