@@ -219,7 +219,7 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {est && est.total > 0 ? (
-              <span className="hidden items-center gap-1 rounded-full bg-primary-soft px-3 py-1 text-sm text-primary-ink lg:inline-flex" title="Estimated total Elterngeld for your current month plan (both parents)">
+              <span className="hidden items-center gap-1 rounded-full bg-primary-soft px-3 py-1 text-sm text-primary-ink 2xl:inline-flex" title="Estimated total Elterngeld for your current month plan (both parents)">
                 <Icon name="euro" className="h-3.5 w-3.5" />
                 <b>{fmtEUR(est.total)}</b>
                 <span className="text-xs">estimated</span>
@@ -232,7 +232,7 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
                 label={
                   <span className={`inline-flex items-center gap-1.5 ${hoodActive ? "text-primary" : ""}`}>
                     <Icon name="cpu" />
-                    <span className="hidden md:inline">{hoodActive ? hoodActive.label : "Under the hood"}</span>
+                    <span className="hidden max-w-[16ch] truncate 2xl:inline">{hoodActive ? hoodActive.label : "Under the hood"}</span>
                     <span className="rounded bg-warning-soft px-1.5 py-px text-[11px] font-semibold uppercase tracking-wide text-warning" title="Admin mode is on">
                       Admin
                     </span>
@@ -452,23 +452,25 @@ function StageMarker({ st, active }: { st: JourneyStage; active: boolean }) {
 
 function JourneyStepper({ stages, active, onOpen }: { stages: JourneyStage[]; active: JourneyId | null; onOpen: (id: JourneyId) => void }) {
   return (
-    <nav aria-label="Application progress" className="hidden min-w-0 flex-1 justify-center md:flex">
-      <ol className="flex items-center">
+    <nav aria-label="Application progress" className="hidden min-w-0 flex-1 justify-center lg:flex">
+      {/* min-w-0 all the way down: when space runs out, labels truncate instead of spilling over the right-hand header items */}
+      <ol className="flex min-w-0 items-center">
         {stages.map((st, i) => {
           const isActive = st.id === active;
           return (
-            <li key={st.id} className="flex items-center">
-              {i > 0 ? <span className={`mx-1 h-px w-4 lg:w-8 ${stages[i - 1].state === "done" ? "bg-primary" : "bg-line-strong"}`} aria-hidden /> : null}
+            <li key={st.id} className="flex min-w-0 items-center">
+              {i > 0 ? <span className={`mx-1 h-px w-3 shrink-0 xl:w-5 2xl:w-8 ${stages[i - 1].state === "done" ? "bg-primary" : "bg-line-strong"}`} aria-hidden /> : null}
               <button
                 onClick={() => onOpen(st.id)}
                 aria-current={isActive ? "step" : undefined}
                 title={`${st.title}: ${st.detail}`}
-                className={`flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-left transition ${isActive ? "bg-primary-soft ring-1 ring-primary/40" : "hover:bg-surface-sunken"}`}
+                className={`flex min-w-0 items-center gap-2 rounded-full py-1 pl-1 text-left transition ${isActive ? "pr-3" : "pr-1 xl:pr-3"} ${isActive ? "bg-primary-soft ring-1 ring-primary/40" : "hover:bg-surface-sunken"}`}
               >
                 <StageMarker st={st} active={isActive} />
-                <span className="leading-tight">
-                  <span className={`block whitespace-nowrap text-sm ${isActive ? "font-semibold text-primary-ink" : "font-medium"}`}>{st.title}</span>
-                  <span className={`hidden whitespace-nowrap text-xs lg:block ${st.state === "attention" ? "text-danger" : "text-subtle"}`}>{st.detail}</span>
+                {/* below xl only the current stage shows its name; the others show just their marker */}
+                <span className={`min-w-0 leading-tight ${isActive ? "block" : "hidden xl:block"}`}>
+                  <span className={`block truncate text-sm ${isActive ? "font-semibold text-primary-ink" : "font-medium"}`}>{st.title}</span>
+                  <span className={`hidden truncate text-xs 2xl:block ${st.state === "attention" ? "text-danger" : "text-subtle"}`}>{st.detail}</span>
                 </span>
               </button>
             </li>
@@ -482,7 +484,7 @@ function JourneyStepper({ stages, active, onOpen }: { stages: JourneyStage[]; ac
 function MobileJourney({ stages, active, onOpen }: { stages: JourneyStage[]; active: JourneyId | null; onOpen: (id: JourneyId) => void }) {
   const cur = stages.find((s) => s.id === active);
   return (
-    <nav aria-label="Application progress" className="flex items-center gap-2 border-t border-line px-4 py-1.5 md:hidden">
+    <nav aria-label="Application progress" className="flex items-center gap-2 border-t border-line px-4 py-1.5 lg:hidden">
       <ol className="flex gap-1.5">
         {stages.map((st) => (
           <li key={st.id}>
@@ -516,7 +518,7 @@ function DeadlineChip({ dl, onClick }: { dl: DeadlineInfo; onClick: () => void }
   if (dl.daysLeft < 0 && dl.level !== "lost") return null;
   const cls = dl.level === "lost" || dl.level === "urgent" ? "bg-danger-soft text-danger" : dl.level === "soon" ? "bg-warning-soft text-warning" : "bg-surface-sunken text-muted";
   return (
-    <button onClick={onClick} className={`hidden items-center gap-1 rounded-full px-3 py-1 text-xs font-medium sm:inline-flex ${cls}`} title="Latest date the application must arrive so that the first month of life is still paid">
+    <button onClick={onClick} className={`hidden items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium sm:inline-flex ${cls}`} title="Latest date the application must arrive so that the first month of life is still paid">
       <Icon name="clock" className="h-3.5 w-3.5" />
       {dl.level === "lost" ? "Submit now" : `Submit by ${dl.label}`}
     </button>
@@ -569,7 +571,7 @@ function SaveStatus({ api }: { api: AppApi }) {
   const fresh = status === "saved" && fadedAt !== at;
   const text = status === "error" ? "Not saved – check connection" : status === "pending" || status === "saving" ? "Saving…" : fresh ? "Saved" : "All changes saved";
   return (
-    <span aria-live="polite" className={`hidden items-center gap-1 text-xs xl:inline-flex ${status === "error" ? "font-medium text-danger" : fresh ? "text-success" : "text-subtle"}`}>
+    <span aria-live="polite" className={`hidden items-center gap-1 whitespace-nowrap text-xs 2xl:inline-flex ${status === "error" ? "font-medium text-danger" : fresh ? "text-success" : "text-subtle"}`}>
       {status === "error" ? <Icon name="alert" className="h-3.5 w-3.5" /> : status === "pending" || status === "saving" ? <span className="h-2 w-2 animate-pulse rounded-full bg-current" /> : <Icon name="check" className="h-3.5 w-3.5" />}
       {text}
     </span>
