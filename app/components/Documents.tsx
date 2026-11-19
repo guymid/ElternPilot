@@ -126,25 +126,9 @@ export function Documents({ api, onNext }: { api: AppApi; onNext?: () => void })
                     <span className="text-xs text-zinc-500">
                       {u.docType ?? "unclassified"} {u.parent ? `· ${parentName(a, u.parent)}` : ""}
                     </span>
-                    <select
-                      className="ml-auto rounded border px-1 py-0.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
-                      value={u.docType ?? ""}
-                      onChange={async (e) => {
-                        const r = await fetch("/api/upload", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: u.id, docType: e.target.value }) }).then((x) => x.json());
-                        api.setState(r);
-                      }}
-                      title="Correct the document type"
-                    >
-                      <option value="">type…</option>
-                      {[...new Set(docs.map((d) => d.docId))].map((id) => (
-                        <option key={id} value={id}>
-                          {id}
-                        </option>
-                      ))}
-                    </select>
                     <Button
                       variant="ghost"
-                      className="text-xs"
+                      className="ml-auto text-xs"
                       onClick={async () => {
                         const r = await fetch(`/api/upload?id=${u.id}`, { method: "DELETE" }).then((x) => x.json());
                         api.setState(r);
