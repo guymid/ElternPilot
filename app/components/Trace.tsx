@@ -234,7 +234,7 @@ function EventCard({ e }: { e: TraceEvent }) {
       }
       case "privacy": {
         const ents = (e.entities ?? []) as { placeholder: string; kind: string; value: string; source: string; replaced: number }[];
-        if (!e.enabled) return <div className="text-xs text-zinc-500">switched off (ELTERNPILOT_PSEUDONYMIZE=0) – real values were sent.</div>;
+        if (!e.enabled) return <div className="text-xs text-zinc-500">switched off (default; set ELTERNPILOT_PSEUDONYMIZE=1 to enable) – real values were sent.</div>;
         const used = ents.filter((x) => x.replaced > 0);
         return (
           <>

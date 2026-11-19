@@ -3,8 +3,8 @@ import path from "path";
 import { extractDocument } from "@/lib/agent/extract";
 import { addProposals, appendTrace, newId, readState, remember, updateState, UPLOAD_DIR, type Upload } from "@/lib/store/user";
 import type { ParentKey } from "@/lib/form/types";
-import { findField } from "@/lib/form/engine";
-import { forgetUpload, normalizeValue } from "@/lib/form/autofill";
+import { forgetUpload } from "@/lib/form/autofill";
+import { assignUploadParent, extractionProposals } from "@/lib/form/upload-parent";
 import { heuristicScan, scanText } from "@/lib/security/injection";
 import { pseudonymizerFor } from "@/lib/privacy/pii";
 
@@ -40,6 +40,7 @@ export async function POST(req: Request) {
     if (!upload.docType && ex.docType !== "other") upload.docType = ex.docType;
     if (!upload.parent && (ex.parent === "A" || ex.parent === "B")) upload.parent = ex.parent as ParentKey;
     upload.summary = ex.summary;
+    if (ex.personName?.trim()) upload.personName = ex.personName.trim();
     upload.extracted = { fields: ex.fields, warnings: ex.warnings };
     // Prompt-injection check: two independent signals (extractor report + heuristics), confirmed by the classifier.
     const quotes = ex.aiDirectedInstructions ?? [];
@@ -68,14 +69,8 @@ export async function POST(req: Request) {
     // Quarantine: a hijacked extraction could propose e.g. an attacker's IBAN, and a poisoned summary in memory
     // would reach every later chat answer – so a blocked document creates neither.
     if (!upload.security?.blocked) {
-      await addProposals(
-        ex.fields
-          .filter((f) => f.confidence >= 0.5)
-          .flatMap((f) => {
-            const n = normalizeValue(findField(f.key)!.field, f.value);
-            return n.ok ? [{ key: f.key, label: f.label, value: n.value, confidence: f.confidence, reason: `Read from “${file.name}” (confidence ${Math.round(f.confidence * 100)} %)`, sources: [`upload:${id}`], origin: "extraction" as const }] : [];
-          }),
-      );
+      // values about an unknown parent ("P." keys) wait on the upload until the parent is known (lib/form/upload-parent.ts)
+      await addProposals(extractionProposals(upload, upload.parent));
       await remember(`Uploaded document “${file.name}”: ${ex.summary}`, `upload:${id}`, upload.parent);
     }
   } catch (e) {
@@ -102,8 +97,13 @@ export async function GET(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const { id, docType } = (await req.json()) as { id: string; docType: string };
-  return Response.json(await updateState((s) => void s.uploads.forEach((u) => u.id === id && (u.docType = docType || undefined))));
+  const { id, docType, parent } = (await req.json()) as { id: string; docType?: string; parent?: string };
+  return Response.json(
+    await updateState((s) => {
+      if (docType !== undefined) s.uploads.forEach((u) => u.id === id && (u.docType = docType || undefined));
+      if (parent === "A" || parent === "B") assignUploadParent(s, id, parent); // "Whose document is this?"
+    }),
+  );
 }
 
 export async function DELETE(req: Request) {

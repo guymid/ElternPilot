@@ -10,6 +10,7 @@ import { PATHS } from "../config";
 import { dot, embed } from "../rag/embed";
 import type { Answers, ParentKey } from "../form/types";
 import { applyAutofill, sameValue, type FieldOrigin } from "../form/autofill";
+import { matchUploadParents } from "../form/upload-parent";
 import { currentUserName, GUEST, userSlug } from "./session";
 import { pseudonymizerFor } from "../privacy/pii";
 
@@ -33,6 +34,8 @@ export interface Upload {
   mime: string;
   size: number;
   parent?: ParentKey;
+  /** Name of the adult the document is about, as read by the extractor – used to match it to a parent later. */
+  personName?: string;
   docType?: string; // checklist doc id
   extracted?: Record<string, unknown>;
   summary?: string;
@@ -138,6 +141,7 @@ export function updateState(fn: (s: UserState) => void | Promise<void>): Promise
   return withLock(async () => {
     const s = await readState();
     await fn(s);
+    matchUploadParents(s); // documents read before the parents were known (see lib/form/upload-parent.ts)
     applyAutofill(s); // pre-fill fields from documents / earlier answers (see lib/form/autofill.ts)
     await writeState(s);
     return s;

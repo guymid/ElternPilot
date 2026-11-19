@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { UserState } from "@/lib/store/user";
 import type { Answers } from "@/lib/form/types";
 import { applyAutofill, type FieldOrigin } from "@/lib/form/autofill";
+import { matchUploadParents } from "@/lib/form/upload-parent";
 
 export function useAppState() {
   const [state, setState] = useState<UserState | null>(null);
@@ -53,11 +54,12 @@ export function useAppState() {
       for (const k of Object.keys(patch)) m[k] = meta ? (meta[k] ?? null) : { kind: "you", label: "Your entry" };
       setState((s) => {
         if (!s) return s;
-        const n: UserState = { ...s, answers: { ...s.answers, ...patch }, answerMeta: { ...s.answerMeta }, proposals: s.proposals.map((p) => ({ ...p })) };
+        const n: UserState = { ...s, answers: { ...s.answers, ...patch }, answerMeta: { ...s.answerMeta }, proposals: s.proposals.map((p) => ({ ...p })), uploads: s.uploads.map((u) => ({ ...u })) };
         for (const [k, v] of Object.entries(m)) {
           if (v) n.answerMeta[k] = v;
           else delete n.answerMeta[k];
         }
+        matchUploadParents(n); // same pass as on the server: a typed first name can assign a waiting document
         applyAutofill(n);
         return n;
       });

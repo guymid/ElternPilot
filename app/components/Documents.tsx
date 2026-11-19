@@ -2,6 +2,8 @@
 import { useMemo, useRef, useState } from "react";
 import { parentName } from "@/lib/form/engine";
 import { checklist } from "@/lib/form/checks";
+import { needsParent } from "@/lib/form/upload-parent";
+import type { ParentKey } from "@/lib/form/types";
 import type { AppApi } from "./useAppState";
 import { Button, Card, Explainer, Icon, fmtUSD } from "./ui";
 import { ProposalCard } from "./Wizard";
@@ -33,6 +35,11 @@ export function Documents({ api, onNext }: { api: AppApi; onNext?: () => void })
     if (r.error && !r.upload) setMsg(`Upload failed: ${r.error}`);
     else setMsg(r.error ? `Stored, but extraction failed: ${r.error}` : `Read “${file.name}” – ${r.extraction?.summary ?? ""} (${fmtUSD(r.cost)})`);
     if (r.state) api.setState(r.state);
+  };
+  const assignParent = async (id: string, parent: ParentKey) => {
+    await api.flush();
+    const r = await fetch("/api/upload", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, parent }) }).then((x) => x.json());
+    api.setState(r);
   };
 
   return (
@@ -141,6 +148,21 @@ export function Documents({ api, onNext }: { api: AppApi; onNext?: () => void })
                     <div className="mt-1 rounded border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
                       <Icon name="shield" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" /><b>Quarantined – possible prompt injection.</b> This document contains text that tries to instruct the AI. No values were proposed and nothing was saved to memory.
                       {u.security.quotes.length > 0 && <div className="mt-0.5 italic">“{u.security.quotes[0].slice(0, 200)}”</div>}
+                    </div>
+                  )}
+                  {needsParent(u) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded border border-amber-300 bg-warning-soft px-2 py-1.5 text-xs dark:border-amber-900">
+                      <span className="text-foreground">
+                        <b>Whose document is this?</b>
+                        {u.personName ? <> It is about “{u.personName}”.</> : null} Its details are added to the form once you choose.
+                      </span>
+                      <span className="ml-auto flex gap-1.5">
+                        {(["A", "B"] as ParentKey[]).map((p) => (
+                          <Button key={p} className="text-xs" onClick={() => assignParent(u.id, p)}>
+                            {parentName(a, p)}
+                          </Button>
+                        ))}
+                      </span>
                     </div>
                   )}
                   {u.summary && <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{u.summary}</p>}

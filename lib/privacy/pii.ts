@@ -17,7 +17,12 @@ import type { Answers } from "../form/types";
 export const PII_KINDS = ["NAME", "SURNAME", "DOB", "ADDRESS", "IBAN", "TAXID", "INSURANCE", "EMAIL", "PHONE"] as const;
 export type PiiKind = (typeof PII_KINDS)[number];
 
-export const pseudonymizationEnabled = () => process.env.ELTERNPILOT_PSEUDONYMIZE !== "0";
+/**
+ * Switched OFF by default for now: placeholders made the document reader treat IBANs and tax IDs as redacted, and
+ * names could not be matched to a parent. Re-enable (ELTERNPILOT_PSEUDONYMIZE=1) once documents are processed
+ * locally / privately.
+ */
+export const pseudonymizationEnabled = () => process.env.ELTERNPILOT_PSEUDONYMIZE === "1";
 
 const LETTER_OR_DIGIT = "\\p{L}\\p{N}";
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
