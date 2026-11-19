@@ -71,7 +71,11 @@ export interface JourneyStage {
 
 const PLAN_STEPS = new Set(["plan", "partnerBonus"]);
 
-export function journey(a: Answers, uploads: UploadedDoc[] = []): JourneyStage[] {
+/**
+ * `begun` = the user has got past the welcome screen (opened the Documents page or uploaded something). Until then the
+ * review stage reports no errors: a user who has not entered anything yet would only see a wall of "missing" problems.
+ */
+export function journey(a: Answers, uploads: UploadedDoc[] = [], begun = true): JourneyStage[] {
   const steps = buildSteps(a).filter((s) => s.visible);
   const fill = steps.filter((s) => !PLAN_STEPS.has(s.step.id) && s.step.custom !== "review");
   const plan = steps.filter((s) => PLAN_STEPS.has(s.step.id));
@@ -79,7 +83,7 @@ export function journey(a: Answers, uploads: UploadedDoc[] = []): JourneyStage[]
   const planMissing = plan.reduce((n, s) => n + s.missing.length, 0);
   const docs = checklist(a, uploads);
   const docsDone = docs.filter((d) => d.uploaded).length;
-  const errors = consistencyChecks(a).filter((f) => f.level === "error").length;
+  const errors = begun ? consistencyChecks(a).filter((f) => f.level === "error").length : 0;
   const started = Object.keys(a).length > 0;
   return [
     {

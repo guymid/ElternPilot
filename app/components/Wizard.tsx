@@ -71,7 +71,25 @@ export function resetIntro() {
   }
 }
 
-export function Wizard({ api, onAsk, goTab }: { api: AppApi; onAsk: (msg: string) => void; goTab: (t: string) => void }) {
+/** True once the welcome screen has been shown in this browser. */
+export function introSeen(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(INTRO_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** The application counts as in progress as soon as the welcome screen was shown: it isn't shown again after a reload. */
+export function markIntroSeen() {
+  try {
+    window.localStorage.setItem(INTRO_KEY, "1");
+  } catch {
+    /* not kept in private mode */
+  }
+}
+
+export function Wizard({ api, onAsk, goTab, intro, onIntroNext }: { api: AppApi; onAsk: (msg: string) => void; goTab: (t: string) => void; intro: boolean; onIntroNext: () => void }) {
   const s = api.state!;
   const a = s.answers;
   const steps = useMemo(() => buildSteps(a), [a]);
@@ -93,22 +111,6 @@ export function Wizard({ api, onAsk, goTab }: { api: AppApi; onAsk: (msg: string
     setExpandedFor(curPhase.id);
     setExpanded({});
   }
-  const fresh = Object.keys(s.answerMeta ?? {}).length === 0 && s.uploads.length === 0;
-  const [introDone, setIntroDone] = useState(() => {
-    try {
-      return typeof window !== "undefined" && window.localStorage.getItem(INTRO_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const finishIntro = () => {
-    setIntroDone(true);
-    try {
-      window.localStorage.setItem(INTRO_KEY, "1");
-    } catch {
-      /* not kept in private mode */
-    }
-  };
   const go = (key: string) => {
     api.setCurrentStep(key);
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
@@ -119,25 +121,12 @@ export function Wizard({ api, onAsk, goTab }: { api: AppApi; onAsk: (msg: string
   const visited = new Set(s.visitedSteps ?? []);
   const last = visible[visible.length - 1];
   const next = visible.slice(idx + 1).find((x) => !visited.has(x.key) || x.missing.length > 0) ?? (idx < visible.length - 1 ? last : undefined);
-  const showIntro = fresh && !introDone;
   // the step on screen counts as visited, also when it was opened without a click (e.g. the first step)
   useEffect(() => {
-    if (!showIntro && !s.visitedSteps?.includes(current.key)) api.setCurrentStep(current.key);
-  }, [showIntro, current.key, s.visitedSteps, api]);
+    if (!intro && !s.visitedSteps?.includes(current.key)) api.setCurrentStep(current.key);
+  }, [intro, current.key, s.visitedSteps, api]);
 
-  if (showIntro)
-    return (
-      <FirstRun
-        onStart={() => {
-          finishIntro();
-          goTab("documents"); // stage 1: upload documents, then fill in the form
-        }}
-        onDemo={() => {
-          finishIntro();
-          api.action("demo");
-        }}
-      />
-    );
+  if (intro) return <FirstRun onNext={onIntroNext} />;
 
   return (
     <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
@@ -294,7 +283,7 @@ function jumpToMissing(inst: StepInstance, a: Answers) {
   el.querySelector<HTMLElement>("input, select, textarea")?.focus({ preventScroll: true });
 }
 
-function FirstRun({ onStart, onDemo }: { onStart: () => void; onDemo: () => void }) {
+function FirstRun({ onNext }: { onNext: () => void }) {
   const stages: [IconName, string, string][] = [
     ["paperclip", "Upload documents", "Photos or PDFs of your documents. ElternPilot reads them and fills in what it finds – you confirm every value."],
     ["form", "Fill in the form", "About your family, yourselves and your income – in English, step by step. Values from your documents are already there; steps that don't apply to you are skipped."],
@@ -341,15 +330,18 @@ function FirstRun({ onStart, onDemo }: { onStart: () => void; onDemo: () => void
           </ul>
           <p className="mt-2 text-xs text-subtle">Missing something? You can start anyway and add it later.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" onClick={onStart} className="px-5 py-2.5 text-base">
-            Start my application <Icon name="chevronRight" />
-          </Button>
-          <Button variant="ghost" onClick={onDemo} title="Fill in a fictional family to explore every feature">
-            <Icon name="flask" /> Explore with a demo family
+      </Card>
+      {/* the same navigation bar as the wizard steps */}
+      <div className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-card sm:border sm:bg-surface/95 sm:shadow-card">
+        <div className="flex items-center justify-end gap-3">
+          <Button variant="primary" onClick={onNext} className="max-w-[45%]" title="Next: Upload documents">
+            <span className="truncate">
+              Next: <span className="hidden sm:inline">Upload documents</span>
+            </span>
+            <Icon name="chevronRight" />
           </Button>
         </div>
-      </Card>
+      </div>
     </div>
   );
 }

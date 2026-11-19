@@ -10,8 +10,11 @@ export async function GET() {
 
 /** Patch answers (with optional provenance) and/or the current step. */
 export async function PUT(req: Request) {
-  const body = (await req.json()) as { answers?: Record<string, unknown>; meta?: Record<string, FieldOrigin | null>; currentStep?: string };
+  const body = (await req.json()) as { answers?: Record<string, unknown>; meta?: Record<string, FieldOrigin | null>; currentStep?: string; visited?: string };
   if (body.answers) await setAnswers(body.answers, body.meta);
+  // a page outside the wizard was opened (e.g. "page:documents"); the current step stays as it is
+  const page = body.visited;
+  if (page) await updateState((s) => void (!s.visitedSteps?.includes(page) && (s.visitedSteps = [...(s.visitedSteps ?? []), page])));
   const step = body.currentStep;
   if (step !== undefined)
     await updateState((s) => {

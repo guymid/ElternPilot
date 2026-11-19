@@ -74,7 +74,7 @@ export interface UserState {
   uploads: Upload[];
   chat: ChatMsg[];
   currentStep?: string;
-  /** Wizard steps the user has opened (cleared with everything else when a new application is started). */
+  /** Wizard steps the user has opened, plus pages such as "page:documents" (cleared with everything else when a new application is started). */
   visitedSteps?: string[];
   updatedAt: string;
 }

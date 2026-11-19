@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { Login } from "./Login";
 import { useAppState, type AppApi } from "./useAppState";
-import { Wizard, resetIntro } from "./Wizard";
+import { Wizard, introSeen, markIntroSeen, resetIntro } from "./Wizard";
 import { Chat } from "./Chat";
 import { Documents } from "./Documents";
 import { RagExplorer } from "./RagExplorer";
@@ -95,6 +95,9 @@ const writePref = (k: string, v: string) => {
   }
 };
 
+/** Entry in UserState.visitedSteps once the Documents page has been opened. */
+const DOCS_VISITED = "page:documents";
+
 function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: boolean; initialAdmin: boolean }) {
   const api = useAppState();
   const [welcome, setWelcome] = useState(resumed);
@@ -108,6 +111,8 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
   const [chatHidden, setChatHidden] = useState(() => typeof window !== "undefined" && readPref("ep-chat-hidden") === "1"); // collapsed column on large screens
   const [deadlineDismissed, setDeadlineDismissed] = useState(false);
   const [wizardKey, setWizardKey] = useState(0);
+  // the welcome screen: shown once, to a user with no data yet; leaving it by any route ends it
+  const [introDone, setIntroDone] = useState(introSeen);
   const [toast, setToast] = useState<string | null>(null);
   // Settings reports unsaved changes here, so leaving the page can ask first (a ref: read in click handlers only)
   const settingsDirty = useRef(false);
@@ -116,9 +121,20 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
   }, []);
   const s = api.state;
   const est = useMemo(() => (s ? estimatePlan(s.answers) : null), [s]);
-  const stages = useMemo(() => (s ? journey(s.answers, s.uploads.map((u) => ({ id: u.id, filename: u.filename, docType: u.docType, parent: u.parent }))) : []), [s]);
+  // review errors are only shown once the user has opened the Documents page (or uploaded something)
+  const docsVisited = !!s && (s.uploads.length > 0 || !!s.visitedSteps?.includes(DOCS_VISITED));
+  const stages = useMemo(() => (s ? journey(s.answers, s.uploads.map((u) => ({ id: u.id, filename: u.filename, docType: u.docType, parent: u.parent })), docsVisited) : []), [s, docsVisited]);
   const dl = useMemo(() => (s ? deadlineInfo(s.answers) : null), [s]);
   const sessionCost = live.filter((e) => e.type === "final").reduce((x, e) => x + Number(e.cost ?? 0), 0);
+  const showIntro = !!s && tab === "form" && !introDone && Object.keys(s.answerMeta ?? {}).length === 0 && s.uploads.length === 0;
+  // the application counts as in progress as soon as the welcome screen is on screen
+  useEffect(() => {
+    if (showIntro) markIntroSeen();
+  }, [showIntro]);
+  const markVisited = api.markVisited;
+  useEffect(() => {
+    if (tab === "documents" && s && !docsVisited) markVisited(DOCS_VISITED);
+  }, [tab, s, docsVisited, markVisited]);
 
   // old links (#planner, #review) open the matching wizard step
   useEffect(() => {
@@ -156,6 +172,7 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
       t = "form";
     }
     setTab(t);
+    setIntroDone(true);
     history.replaceState(null, "", `#${t}`);
     window.scrollTo({ top: 0 });
   };
@@ -180,8 +197,9 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
     setWelcome(false);
     setDeadlineDismissed(false);
     setLive([]);
-    setWizardKey((k) => k + 1); // remount so the first-run screen shows again
+    setWizardKey((k) => k + 1);
     goTab("form");
+    setIntroDone(false); // after goTab, which ends the welcome screen: show it again
   };
   const toggleChat = (hidden: boolean) => {
     setChatHidden(hidden);
@@ -190,7 +208,8 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
   const steps = buildSteps(s.answers);
   const visible = steps.filter((x) => x.visible);
   const current = visible.find((x) => x.key === s.currentStep) ?? visible[0];
-  const stage = activeStage(tab, current?.step.id);
+  // no stage is highlighted on the welcome screen
+  const stage = showIntro ? null : activeStage(tab, current?.step.id);
   const openStage = (id: JourneyId) => {
     if (!canLeave()) return;
     if (id === "documents") return goTab("documents");
@@ -378,7 +397,7 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
               </button>
             </div>
           ) : null}
-          {tab === "form" && <Wizard key={wizardKey} api={api} onAsk={askAgent} goTab={goTab} />}
+          {tab === "form" && <Wizard key={wizardKey} api={api} onAsk={askAgent} goTab={goTab} intro={showIntro} onIntroNext={() => openStage("documents")} />}
           {tab === "documents" && <Documents api={api} onNext={() => openStage("fill")} />}
           {tab === "rag" && <RagExplorer />}
           {tab === "trace" && <Trace live={live} />}

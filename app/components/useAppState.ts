@@ -77,6 +77,12 @@ export function useAppState() {
     fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currentStep: step }) });
   }, []);
 
+  /** Remember that a page outside the wizard was opened (e.g. "page:documents"), without changing the current step. */
+  const markVisited = useCallback((key: string) => {
+    setState((s) => (s && !s.visitedSteps?.includes(key) ? { ...s, visitedSteps: [...(s.visitedSteps ?? []), key] } : s));
+    fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visited: key }) });
+  }, []);
+
   const resolveProposal = useCallback(async (id: string, accept: boolean) => {
     await flush();
     const r = await fetch("/api/proposals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, accept }) });
@@ -108,7 +114,7 @@ export function useAppState() {
     setState(await r.json());
   }, [flush]);
 
-  return { state, setState, refresh, setAnswers, setCurrentStep, resolveProposal, action, flush, save };
+  return { state, setState, refresh, setAnswers, setCurrentStep, markVisited, resolveProposal, action, flush, save };
 }
 
 export type AppApi = ReturnType<typeof useAppState>;
