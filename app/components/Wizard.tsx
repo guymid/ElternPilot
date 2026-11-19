@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildSteps, fieldKey, isEmpty, isFieldVisible, parentName, valueOf } from "@/lib/form/engine";
+import { buildSteps, defaultOf, fieldKey, isEmpty, isFieldVisible, parentName, valueOf } from "@/lib/form/engine";
 import { candidatesByKey, choicesFor } from "@/lib/form/autofill";
 import { phaseOf, phaseStatus, stepLabel } from "@/lib/form/phases";
 import type { Answers, StepInstance } from "@/lib/form/types";
@@ -464,7 +464,7 @@ function StepView({ inst, api, onAsk, goTab }: { inst: StepInstance; api: AppApi
     const patch: Record<string, unknown> = {};
     for (const f of step.fields) {
       const k = fieldKey(step, f, parent);
-      if (f.defaultValue !== undefined && a[k] === undefined) patch[k] = f.defaultValue;
+      if (f.defaultValue !== undefined && a[k] === undefined) patch[k] = defaultOf(f);
     }
     if (Object.keys(patch).length) api.setAnswers(patch, Object.fromEntries(Object.keys(patch).map((k) => [k, null])));
     // eslint-disable-next-line react-hooks/exhaustive-deps

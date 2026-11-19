@@ -1,4 +1,5 @@
 import type { FieldDef, Option, StepDef, SourceLink } from "./types";
+import { todayISO } from "./today";
 
 // ---------------------------------------------------------------------------
 // Official sources referenced from steps (also ingested into the public RAG).
@@ -828,7 +829,7 @@ export const STEPS: StepDef[] = [
     // no checklist entry: signatures can't be uploaded (Review and the PDF's "complete by hand" list remind about them)
     fields: [
       { id: "signPlace", label: "Place of signing", de: "Ort", type: "text", required: true },
-      { id: "signDate", label: "Date of signing", de: "Datum", type: "date", required: true },
+      { id: "signDate", label: "Date of signing", de: "Datum", type: "date", required: true, defaultValue: todayISO },
       { id: "consentEmployer", label: "May the office request further information from your employer?", type: "select", options: yesNo, defaultValue: "yes", help: "If 'No', the sentence is struck through on the form." },
     ],
   },
