@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "eval:setup": "python3 -m venv evals/.venv && evals/.venv/bin/pip install -r evals/requirements.txt",
     "eval:export": "tsx --env-file=.env.local scripts/export-eval.ts",
-    "eval:test": "DEEPEVAL_TELEMETRY_OPT_OUT=YES evals/.venv/bin/deepeval test run evals",
+    "eval:test": "DEEPEVAL_TELEMETRY_OPT_OUT=YES evals/.venv/bin/deepeval test run evals -n 4",
     "eval:test:free": "DEEPEVAL_TELEMETRY_OPT_OUT=YES evals/.venv/bin/pytest evals -m \"not llm\"",
     "eval": "npm run eval:export && npm run eval:test"
   },
