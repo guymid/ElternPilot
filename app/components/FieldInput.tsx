@@ -184,7 +184,9 @@ export function FieldInput({
       control = <input id={id} className={inputCls} value={String(v)} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} />;
   }
 
-  const demo = onChoose ? demoValueFor(field) : undefined;
+  // no demo button once the field was pre-filled from a document, another field or the agent
+  const prefilled = !!origin && origin.kind !== "you" && origin.kind !== "demo";
+  const demo = onChoose && !prefilled ? demoValueFor(field) : undefined;
   if (demo !== undefined)
     control = (
       <div className="flex gap-2">
