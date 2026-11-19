@@ -534,12 +534,13 @@ export function Planner({ api, onEdit }: { api: AppApi; onEdit?: (stepKey: strin
                     <div className="text-zinc-500">
                       Paid until LM {b.coveredUntilLM}.{b.needsWork ? ` Requires ${PB_MIN_HOURS}–${PB_MAX_HOURS} h/week of work in the bonus months.` : ""}
                     </div>
-                    <button
-                      className="mt-1 font-medium text-teal-700 dark:text-teal-400"
+                    <Button
+                      variant="primary"
+                      className="mt-2"
                       onClick={() => api.setAnswers({ "plan.months": b.months, "plan.hours": b.hours, "A.incomeReduced": b.incomeReduced.A, ...(ps.length > 1 ? { "B.incomeReduced": b.incomeReduced.B } : {}) })}
                     >
                       Use this plan
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -562,9 +563,9 @@ export function Planner({ api, onEdit }: { api: AppApi; onEdit?: (stepKey: strin
                       {o.description} Covers until LM {o.coveredUntilLM}.{o.needsWork ? " Requires both to work 24–32 h/week in bonus months." : ""}
                     </div>
                     {!o.valid && <div className="text-red-600">{o.issues[0]}</div>}
-                    <button className="mt-1 font-medium text-teal-700 dark:text-teal-400" onClick={() => api.setAnswers({ "plan.months": o.months, "plan.hours": o.hours })}>
+                    <Button variant="primary" className="mt-2" onClick={() => api.setAnswers({ "plan.months": o.months, "plan.hours": o.hours })}>
                       Use this plan
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
