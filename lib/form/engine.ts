@@ -36,6 +36,11 @@ export function resolve(ref: string, a: Answers, parent?: ParentKey): unknown {
   return valueOf(a, ref);
 }
 
+/** A field's default value; function defaults (e.g. todayISO) are evaluated now. */
+export function defaultOf(f: FieldDef): unknown {
+  return typeof f.defaultValue === "function" ? (f.defaultValue as () => unknown)() : f.defaultValue;
+}
+
 const FIELD_DEFAULTS: Record<string, unknown> = (() => {
   const d: Record<string, unknown> = {};
   for (const s of STEPS)
@@ -51,7 +56,10 @@ const FIELD_DEFAULTS: Record<string, unknown> = (() => {
 
 export function valueOf(a: Answers, key: string): unknown {
   const v = a[key];
-  if (v === undefined || v === null || v === "") return FIELD_DEFAULTS[key];
+  if (v === undefined || v === null || v === "") {
+    const d = FIELD_DEFAULTS[key];
+    return typeof d === "function" ? (d as () => unknown)() : d;
+  }
   return v;
 }
 

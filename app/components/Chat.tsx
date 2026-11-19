@@ -2,8 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { AppApi } from "./useAppState";
 import type { ChatMsg, TraceEvent } from "@/lib/store/user";
-import { Button, Markdown, fmtUSD, type Citation } from "./ui";
+import { Button, Icon, Markdown, fmtUSD, type Citation, type IconName } from "./ui";
 import { ProposalCard } from "./Wizard";
+import { SETTINGS_SAVED_EVENT } from "./Settings";
+import { buildSteps } from "@/lib/form/engine";
+import { stepLabel } from "@/lib/form/phases";
+import type { StepInstance } from "@/lib/form/types";
 
 const SUGGESTIONS = [
   "What documents do we need to prepare?",
@@ -11,6 +15,18 @@ const SUGGESTIONS = [
   "Which month plan gives us the most Elterngeld?",
   "What do other parents say are common mistakes?",
 ];
+
+/** Two or three questions that fit the step the user is looking at. */
+function stepSuggestions(inst: StepInstance | undefined): string[] {
+  if (!inst) return [];
+  const t = inst.step.title;
+  const out = [`What do I need for “${t}”?`];
+  if (inst.step.docs?.length) out.push(`Which documents prove the answers in “${t}”?`);
+  if (inst.step.custom === "planner") out.push("Which month plan gives us the most Elterngeld?");
+  else if (inst.step.custom === "review") out.push("What should I check before submitting?");
+  else out.push(`What mistakes do parents often make in “${t}”?`);
+  return out;
+}
 
 const TOOL_LABEL: Record<string, string> = {
   get_form_status: "checking the form status",
@@ -32,8 +48,23 @@ const TOOL_LABEL: Record<string, string> = {
   generate_pdf: "preparing the PDF",
 };
 
-export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: AppApi; ask: string | null; onAsked: () => void; onLiveEvent: (e: TraceEvent) => void; currentStep?: string }) {
+/** Progress lines for non-admins: only the friendly tool steps, without AI jargon and without repeats. */
+function plainSteps(live: TraceEvent[]): string[] {
+  const out: string[] = [];
+  for (const e of live) {
+    if (e.type !== "tool_call") continue;
+    const label = (TOOL_LABEL[String(e.name)] ?? "working on it").replace(" (RAG)", "");
+    const line = label.charAt(0).toUpperCase() + label.slice(1) + "…";
+    if (!out.includes(line)) out.push(line);
+  }
+  return out;
+}
+
+/** `admin`: show the technical progress (routing, LLM calls, retrieval) and model details. Others see plain-language steps only. */
+export function Chat({ api, ask, onAsked, onLiveEvent, currentStep, onCollapse, admin = false }: { api: AppApi; ask: string | null; onAsked: () => void; onLiveEvent: (e: TraceEvent) => void; currentStep?: string; onCollapse?: () => void; admin?: boolean }) {
   const s = api.state!;
+  const stepInst = buildSteps(s.answers).find((x) => x.key === currentStep && x.visible);
+  const stepQs = stepSuggestions(stepInst);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState<TraceEvent[]>([]);
@@ -41,6 +72,18 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
   const [allowWeb, setAllowWeb] = useState(false);
   const [lastCost, setLastCost] = useState<number | null>(null);
   const [routeMode, setRouteMode] = useState<"auto" | "fast" | "standard" | "strong">("auto");
+  // the models behind each route (Under the hood → Settings), shown in the model picker
+  const [models, setModels] = useState<{ fast: string; standard: string; strong: string; autoRouting: boolean } | null>(null);
+  useEffect(() => {
+    const load = () =>
+      fetch("/api/settings", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((d: { settings?: { mainModel: string; fastModel: string; strongModel: string; autoRouting: boolean } }) => d.settings && setModels({ fast: d.settings.fastModel, standard: d.settings.mainModel, strong: d.settings.strongModel, autoRouting: d.settings.autoRouting }))
+        .catch(() => undefined);
+    load();
+    window.addEventListener(SETTINGS_SAVED_EVENT, load);
+    return () => window.removeEventListener(SETTINGS_SAVED_EVENT, load);
+  }, []);
   // Token streaming: text of the LLM round that is currently being generated.
   const [stream, setStream] = useState<{ round: number; text: string } | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -132,21 +175,35 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
-        <div>
-          <div className="font-semibold">🤖 ElternPilot</div>
-          <div className="text-[11px] text-zinc-500">AI agent · tools · RAG · cites sources</div>
+      <div className="border-b border-line px-3 py-2">
+        <div className="flex items-center gap-2">
+          <Icon name="bot" className="h-5 w-5 text-primary" />
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold leading-tight">Ask ElternPilot</div>
+            <div className="text-xs text-subtle">Answers with official sources</div>
+          </div>
+          <Button variant="ghost" className="text-xs" onClick={() => api.action("clearChat")}>
+            Clear
+          </Button>
+          {onCollapse ? (
+            <button onClick={onCollapse} className="rounded-lg p-1.5 text-muted hover:bg-surface-sunken" title="Hide the chat – the form gets the full width" aria-label="Hide chat">
+              <Icon name="panelClose" />
+            </button>
+          ) : null}
         </div>
-        <Button variant="ghost" className="text-xs" onClick={() => api.action("clearChat")}>
-          Clear
-        </Button>
+        {stepInst ? (
+          <div className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-full bg-primary-soft px-2.5 py-0.5 text-xs text-primary-ink" title="The assistant knows which step you are on">
+            <span className="shrink-0">Asking about:</span>
+            <span className="truncate font-medium">{stepLabel(s.answers, stepInst)}</span>
+          </div>
+        ) : null}
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto px-3 py-3">
         {s.chat.length === 0 && !optimisticUser && (
           <div className="space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
             <p>Hi! I can explain any step, answer questions with official sources and experiences of other parents, plan your months and read your documents.</p>
             <div className="flex flex-wrap gap-1.5">
-              {SUGGESTIONS.map((q) => (
+              {[...stepQs, ...SUGGESTIONS.filter((q) => !stepQs.includes(q))].slice(0, 5).map((q) => (
                 <button key={q} onClick={() => send(q)} className="rounded-full border border-zinc-300 px-2.5 py-1 text-xs hover:border-teal-500 dark:border-zinc-700">
                   {q}
                 </button>
@@ -162,8 +219,8 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
           ) : (
             <div key={i} className="mr-4 rounded-xl rounded-bl-sm bg-zinc-100 px-3 py-2 dark:bg-zinc-800">
               <Markdown text={m.content} citations={m.citations} />
-              {m.judge && <JudgeBadge j={m.judge} />}
-              {m.runId && <FeedbackBar runId={m.runId} feedback={m.feedback} onSaved={api.refresh} route={m.route} model={m.model} />}
+              {m.judge && <JudgeBadge j={m.judge} admin={admin} />}
+              {m.runId && <FeedbackBar runId={m.runId} feedback={m.feedback} onSaved={api.refresh} route={admin ? m.route : undefined} model={admin ? m.model : undefined} />}
             </div>
           ),
         )}
@@ -171,25 +228,32 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
         {busy && liveFinal && (
           <div className="mr-4 rounded-xl rounded-bl-sm bg-zinc-100 px-3 py-2 dark:bg-zinc-800">
             <Markdown text={String(liveFinal.text ?? "")} citations={(liveFinal.citations ?? {}) as Record<string, Citation>} />
-            {judging && <div className="mt-1.5 animate-pulse text-[11px] text-zinc-500">🔍 Checking this answer against the sources…</div>}
+            {judging && <div className="mt-1.5 flex animate-pulse items-center gap-1 text-xs text-zinc-500"><Icon name="search" className="h-3.5 w-3.5" /> Checking this answer against the sources…</div>}
           </div>
         )}
         {busy && !liveFinal && (
           <div className="mr-4 space-y-1 rounded-xl border border-dashed border-zinc-300 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
             <div className={`font-medium ${stream ? "" : "animate-pulse"}`}>{stream ? "Answering…" : "Thinking…"}</div>
-            {live
+            {!admin &&
+              plainSteps(live).map((line) => (
+                <div key={line} className="flex items-center gap-1.5">
+                  <Icon name="check" className="h-3.5 w-3.5" /> {line}
+                </div>
+              ))}
+            {admin && live
               .filter((e) => e.type === "route" || e.type === "tool_call" || e.type === "llm_call" || e.type === "retrieval")
               .map((e, i) => (
-                <div key={i}>
+                <div key={i} className="flex items-center gap-1.5">
+                  <Icon name={e.type === "route" ? (e.fallback ? "reset" : (ROUTE_LABEL[String(e.route)]?.icon ?? "flag")) : e.type === "llm_call" ? "cpu" : e.type === "tool_call" ? "flask" : "book"} className="h-3.5 w-3.5" />
                   {e.type === "route"
                     ? e.fallback
-                      ? `↪ ${String(e.from)} model failed – retrying on ${String(e.to)}`
-                      : `${ROUTE_LABEL[String(e.route)]?.icon ?? "🧭"} routed to ${ROUTE_LABEL[String(e.route)]?.label ?? e.route} model (${shortModel(String(e.model))})`
+                      ? `${String(e.from)} model failed – retrying on ${String(e.to)}`
+                      : `routed to ${ROUTE_LABEL[String(e.route)]?.label ?? e.route} model (${shortModel(String(e.model))})`
                     : e.type === "llm_call"
-                      ? `🧠 LLM call #${e.round} (${e.inputTokens} → ${e.outputTokens} tokens)`
+                      ? `LLM call #${e.round} (${e.inputTokens} → ${e.outputTokens} tokens)`
                       : e.type === "tool_call"
-                        ? `🔧 ${TOOL_LABEL[String(e.name)] ?? e.name}`
-                        : `📚 ${(e.hits as unknown[]).length} chunks retrieved for “${String(e.query).slice(0, 50)}”`}
+                        ? `${TOOL_LABEL[String(e.name)] ?? e.name}`
+                        : `${(e.hits as unknown[]).length} chunks retrieved for “${String(e.query).slice(0, 50)}”`}
                 </div>
               ))}
           </div>
@@ -202,7 +266,7 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
         )}
         {pending.length > 0 && (
           <div className="space-y-1.5">
-            <div className="text-xs font-medium text-zinc-500">Suggestions waiting for your confirmation (human-in-the-loop):</div>
+            <div className="text-xs font-medium text-zinc-500">Suggestions waiting for your confirmation{admin ? " (human-in-the-loop)" : ""}:</div>
             {pending.slice(0, 6).map((p) => (
               <ProposalCard key={p.id} p={p} onResolve={api.resolveProposal} />
             ))}
@@ -231,19 +295,19 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
           className="w-full resize-none rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 dark:border-zinc-700 dark:bg-zinc-950"
         />
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <label className="flex items-center gap-1.5 text-[11px] text-zinc-500" title="Lets the agent search the web and add pages to the public knowledge base (costs a little more)">
+          <label className="flex items-center gap-1.5 text-xs text-zinc-500" title="Lets the agent search the web and add pages to the public knowledge base (costs a little more)">
             <input type="checkbox" checked={allowWeb} onChange={(e) => setAllowWeb(e.target.checked)} /> allow web research
           </label>
-          <label className="flex items-center gap-1 text-[11px] text-zinc-500" title="Model routing: Auto lets a semantic router pick the cheapest model that fits the question">
+          <label className="flex items-center gap-1 text-xs text-zinc-500" title="Model routing: Auto lets a semantic router pick the cheapest model that fits the question">
             model
-            <select value={routeMode} onChange={(e) => setRouteMode(e.target.value as typeof routeMode)} className="rounded border border-zinc-300 bg-white px-1 py-0.5 text-[11px] dark:border-zinc-700 dark:bg-zinc-950">
-              <option value="auto">Auto</option>
-              <option value="fast">⚡ Fast</option>
-              <option value="standard">⚖️ Standard</option>
-              <option value="strong">🧠 Strong</option>
+            <select value={routeMode} onChange={(e) => setRouteMode(e.target.value as typeof routeMode)} className="rounded border border-zinc-300 bg-white px-1 py-0.5 text-xs dark:border-zinc-700 dark:bg-zinc-950">
+              <option value="auto">{models && !models.autoRouting ? `Auto · ${shortModel(models.standard)} (routing off)` : "Auto"}</option>
+              <option value="fast">Fast{models ? ` · ${shortModel(models.fast)}` : ""}</option>
+              <option value="standard">Standard{models ? ` · ${shortModel(models.standard)}` : ""}</option>
+              <option value="strong">Strong{models ? ` · ${shortModel(models.strong)}` : ""}</option>
             </select>
           </label>
-          {lastCost !== null && <span className="text-[11px] text-zinc-400">last answer {fmtUSD(lastCost)}</span>}
+          {lastCost !== null && <span className="text-xs text-zinc-400">last answer {fmtUSD(lastCost)}</span>}
           <Button type="submit" variant="primary" disabled={busy || !input.trim()}>
             Send
           </Button>
@@ -254,10 +318,10 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep }: { api: App
 }
 
 /** Human feedback on one answer: 👍 / 👎 (+ optional comment). Feeds the Metrics tab (judge vs. human agreement). */
-const ROUTE_LABEL: Record<string, { icon: string; label: string }> = {
-  fast: { icon: "⚡", label: "fast" },
-  standard: { icon: "⚖️", label: "standard" },
-  strong: { icon: "🧠", label: "strong" },
+const ROUTE_LABEL: Record<string, { icon: IconName; label: string }> = {
+  fast: { icon: "clock", label: "fast" },
+  standard: { icon: "cpu", label: "standard" },
+  strong: { icon: "sparkles", label: "strong" },
 };
 const shortModel = (m: string) => m.split("/").pop() ?? m;
 
@@ -276,7 +340,7 @@ function FeedbackBar({ runId, feedback, onSaved, route, model }: { runId: string
   };
   const btn = (active: boolean) => `rounded px-1.5 py-0.5 text-xs transition ${active ? "bg-zinc-300 dark:bg-zinc-600" : "opacity-60 hover:bg-zinc-200 hover:opacity-100 dark:hover:bg-zinc-700"}`;
   return (
-    <div className="mt-1.5 text-[11px] text-zinc-500">
+    <div className="mt-1.5 text-xs text-zinc-500">
       <div className="flex items-center gap-1">
         <span className="mr-1">Helpful?</span>
         <button aria-label="Good answer" title="Good answer" disabled={saving} className={btn(feedback?.rating === "up")} onClick={() => (setOpen(false), send("up"))}>
@@ -287,8 +351,8 @@ function FeedbackBar({ runId, feedback, onSaved, route, model }: { runId: string
         </button>
         {feedback && !open && <span className="ml-1">Thanks{feedback.comment ? " – comment saved" : ""}.</span>}
         {route && model && (
-          <span className="ml-auto text-zinc-400" title={`Model routing chose the ${route} route: ${model}`}>
-            {ROUTE_LABEL[route]?.icon} {shortModel(model)}
+          <span className="ml-auto inline-flex items-center gap-1 text-zinc-400" title={`Model routing chose the ${route} route: ${model}`}>
+            {ROUTE_LABEL[route] ? <Icon name={ROUTE_LABEL[route].icon} className="h-3.5 w-3.5" /> : null} {shortModel(model)}
           </span>
         )}
       </div>
@@ -314,12 +378,12 @@ function FeedbackBar({ runId, feedback, onSaved, route, model }: { runId: string
 const ISSUE_LABEL: Record<string, string> = { unsupported: "not found in sources", contradicted: "sources say otherwise", wrong_citation: "cited source doesn't say this" };
 
 /** Result of the LLM-as-judge check (lib/agent/judge.ts) shown under an assistant answer. */
-function JudgeBadge({ j }: { j: NonNullable<ChatMsg["judge"]> }) {
-  const tip = `Checked by a second AI model (${j.model}) against the sources retrieved for this answer · ${fmtUSD(j.cost)} · ${(j.ms / 1000).toFixed(1)} s`;
+function JudgeBadge({ j, admin }: { j: NonNullable<ChatMsg["judge"]>; admin: boolean }) {
+  const tip = admin ? `Checked by a second AI model (${j.model}) against the sources retrieved for this answer · ${fmtUSD(j.cost)} · ${(j.ms / 1000).toFixed(1)} s` : "Checked automatically against the official sources";
   if (j.verdict === "grounded")
     return (
-      <div className="mt-1.5 text-[11px] text-teal-700 dark:text-teal-400" title={tip}>
-        ✓ Checked against sources
+      <div className="mt-1.5 flex items-center gap-1 text-xs text-teal-700 dark:text-teal-400" title={tip}>
+        <Icon name="check" className="h-3.5 w-3.5" /> Checked against sources
       </div>
     );
   const strong = j.verdict === "unsupported";

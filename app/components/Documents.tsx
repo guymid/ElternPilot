@@ -3,10 +3,10 @@ import { useMemo, useRef, useState } from "react";
 import { parentName } from "@/lib/form/engine";
 import { checklist } from "@/lib/form/checks";
 import type { AppApi } from "./useAppState";
-import { Button, Card, Explainer, fmtUSD } from "./ui";
+import { Button, Card, Explainer, Icon, fmtUSD } from "./ui";
 import { ProposalCard } from "./Wizard";
 
-export function Documents({ api }: { api: AppApi }) {
+export function Documents({ api, onNext }: { api: AppApi; onNext?: () => void }) {
   const s = api.state!;
   const a = s.answers;
   const docs = useMemo(() => checklist(a, s.uploads.map((u) => ({ id: u.id, filename: u.filename, docType: u.docType, parent: u.parent }))), [a, s.uploads]);
@@ -37,6 +37,20 @@ export function Documents({ api }: { api: AppApi }) {
 
   return (
     <div className="space-y-4">
+      <Card className="flex gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-ink">
+          <Icon name="paperclip" />
+        </span>
+        <div className="space-y-1.5 text-sm">
+          <h2 className="font-semibold">Upload anything that might contain useful details</h2>
+          <p className="text-muted">
+            ElternPilot reads each document and <b className="text-foreground">suggests the details it finds for your form</b> – names, dates of birth, tax ID, health insurance, income, bank details and more. Nothing is entered without your say: you can check, change or reject every suggestion.
+          </p>
+          <p className="text-muted">
+            Good examples: the birth certificate, payslips from the 12 months before the birth, the letter with your tax ID, your health insurance card, a bank statement showing your IBAN, Mutterschaftsgeld letters, an employer&apos;s confirmation of part-time work, or a tax assessment if you are self-employed. When unsure, upload it – a document that doesn&apos;t help simply adds nothing.
+          </p>
+        </div>
+      </Card>
       <Explainer title="What does the AI do with my documents?">
         <p>
           Images are sent to a <b>vision-capable LLM</b>, PDFs are converted to text first. The model must answer in a fixed JSON schema (<b>structured output</b>): document type, which parent it belongs to, extracted values (name, dates, IBAN, net pay…) with a confidence, and warnings (e.g. “copy of Mutterpass is not sufficient”).
@@ -74,10 +88,15 @@ export function Documents({ api }: { api: AppApi }) {
       <Card>
         <h3 className="mb-2 font-semibold">Your checklist ({docs.filter((d) => d.uploaded).length}/{docs.length})</h3>
         <p className="mb-3 text-xs text-zinc-500">Generated from your answers – the paper form&apos;s checklist (page 21) filtered to what applies to your family.</p>
+        {docs.length === 0 && (
+          <p className="text-sm text-muted">
+            Your personal checklist appears as you fill in the form. For now, upload what you already have – for example the birth certificate, payslips, the letter with your tax ID or your bank details. ElternPilot reads them and fills in the form for you.
+          </p>
+        )}
         <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
           {docs.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-              <span>{d.uploaded ? "✅" : "⬜"}</span>
+              {d.uploaded ? <Icon name="checkSquare" className="mt-0.5 h-4 w-4 text-success" /> : <Icon name="square" className="mt-0.5 h-4 w-4 text-subtle" />}
               <span className="min-w-0 flex-1">
                 {d.label}
                 {d.parent ? <span className="ml-1 rounded bg-zinc-100 px-1 text-xs dark:bg-zinc-800">{parentName(a, d.parent)}</span> : null}
@@ -136,7 +155,7 @@ export function Documents({ api }: { api: AppApi }) {
                   </div>
                   {u.security?.blocked && (
                     <div className="mt-1 rounded border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
-                      🛡️ <b>Quarantined – possible prompt injection.</b> This document contains text that tries to instruct the AI. No values were proposed and nothing was saved to memory.
+                      <Icon name="shield" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" /><b>Quarantined – possible prompt injection.</b> This document contains text that tries to instruct the AI. No values were proposed and nothing was saved to memory.
                       {u.security.quotes.length > 0 && <div className="mt-0.5 italic">“{u.security.quotes[0].slice(0, 200)}”</div>}
                     </div>
                   )}
@@ -147,6 +166,14 @@ export function Documents({ api }: { api: AppApi }) {
             })}
           </ul>
         </Card>
+      )}
+      {onNext && (
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
+          <span className="text-sm text-muted">{s.uploads.length ? "Done uploading for now? You can add more documents at any time." : "No documents at hand? You can add them later."}</span>
+          <Button variant="primary" onClick={onNext}>
+            Next: Fill in the form <Icon name="chevronRight" />
+          </Button>
+        </div>
       )}
       <p className="text-xs text-zinc-500">Tip: no real documents at hand? Write a short text file such as “Gehaltsabrechnung März 2026 – Anna Muster – Netto 2.580,00 €” and upload it to see the extraction in action.</p>
     </div>

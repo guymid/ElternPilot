@@ -39,7 +39,7 @@ export async function currentUserName(): Promise<string | null> {
   }
 }
 
-// ADMIN AREA (the 🛠️ Admin button): one shared password, checked on the server. It comes only from
+// ADMIN AREA ("Admin area" in the user menu): one shared password, checked on the server. It comes only from
 // ELTERNPILOT_ADMIN_PASSWORD in .env.local – there is no password in the code. Without the variable nobody
 // can open the admin area.
 

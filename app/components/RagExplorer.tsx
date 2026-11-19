@@ -216,7 +216,7 @@ export function RagExplorer() {
             </div>
             {"judgeModel" in ev && (
               <p className="mt-2 text-xs text-zinc-500">
-                Answers by <code>{String(ev.answerModel)}</code> (main model), graded by <code>{String(ev.judgeModel)}</code> (evaluation model) – both are set in ⚙️ Settings.
+                Answers by <code>{String(ev.answerModel)}</code> (main model), graded by <code>{String(ev.judgeModel)}</code> (evaluation model) – both are set in Under the hood → Settings.
               </p>
             )}
             <table className="mt-2 w-full text-xs">

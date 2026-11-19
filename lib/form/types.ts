@@ -44,7 +44,10 @@ export interface FieldDef {
   placeholder?: string;
   /** Not printed on the PDF — only used for estimates/optimiser. */
   estimateOnly?: boolean;
+  /** Pre-filled value. A function is evaluated when the value is needed, e.g. today's date. */
   defaultValue?: unknown;
+  /** UI only: fields with the same group are shown under a small subheading. */
+  group?: string;
 }
 
 export interface DocRule {

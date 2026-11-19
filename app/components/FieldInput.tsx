@@ -3,10 +3,11 @@ import type { FieldDef } from "@/lib/form/types";
 import { ibanValid } from "@/lib/form/checks";
 import { displayValue, type FieldOrigin } from "@/lib/form/autofill";
 import { demoValueFor, taxIdValid } from "@/lib/form/demo";
+import { Icon, type IconName } from "./ui";
 
 type Choice = { value: unknown; label: string; origin: FieldOrigin; current: boolean };
 
-const ORIGIN_ICON: Record<string, string> = { upload: "📄", copied: "↪", agent: "🤖", you: "✎", demo: "🧪" };
+const ORIGIN_ICON: Record<string, IconName> = { upload: "file", copied: "reset", agent: "bot", you: "pencil", demo: "flask" };
 
 /** Small label under a field saying where its value came from (with a link to the document). */
 export function OriginBadge({ origin }: { origin: FieldOrigin }) {
@@ -14,13 +15,13 @@ export function OriginBadge({ origin }: { origin: FieldOrigin }) {
   if (origin.kind === "demo")
     return (
       <div className="text-xs">
-        <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-800 dark:bg-violet-950 dark:text-violet-300">🧪 {origin.label}</span>
+        <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-800 dark:bg-violet-950 dark:text-violet-300"><Icon name="flask" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{origin.label}</span>
       </div>
     );
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs text-teal-800 dark:text-teal-300" title={origin.at ? `Filled ${new Date(origin.at).toLocaleString()}` : undefined}>
-      <span className="rounded-full bg-teal-50 px-2 py-0.5 dark:bg-teal-950">
-        {ORIGIN_ICON[origin.kind]} Pre-filled: {origin.label}
+      <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 dark:bg-teal-950">
+        {ORIGIN_ICON[origin.kind] ? <Icon name={ORIGIN_ICON[origin.kind]} className="h-3.5 w-3.5" /> : null} Pre-filled: {origin.label}
       </span>
       {origin.uploadIds?.map((id, i) => (
         <a key={id} href={`/api/upload?id=${id}`} target="_blank" rel="noreferrer" className="underline">
@@ -194,7 +195,7 @@ export function FieldInput({
           className="shrink-0 rounded-lg border border-violet-300 px-2.5 text-xs font-medium text-violet-700 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950"
           title="Fill in a made-up number that passes the validity check – for demonstrations only, not for a real application"
         >
-          🧪 Add demo data
+          <span className="inline-flex items-center gap-1"><Icon name="flask" className="h-3.5 w-3.5" /> Add demo data</span>
         </button>
       </div>
     );
@@ -204,7 +205,7 @@ export function FieldInput({
       <label id={`${id}-l`} htmlFor={id} className="block text-sm font-medium text-zinc-800 dark:text-zinc-100">
         {field.label}
         {field.required ? <span className="ml-0.5 text-red-600">*</span> : null}
-        {field.estimateOnly ? <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-500 dark:bg-zinc-800">estimate only – not printed</span> : null}
+        {field.estimateOnly ? <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-zinc-500 dark:bg-zinc-800">estimate only – not printed</span> : null}
       </label>
       {field.de ? <div className="-mt-1 text-xs italic text-zinc-500">Form: „{field.de}“</div> : null}
       {control}

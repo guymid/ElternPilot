@@ -9,6 +9,8 @@ export function useAppState() {
   const pending = useRef<Answers>({});
   const pendingMeta = useRef<Record<string, FieldOrigin | null>>({});
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Shown in the header so the user can see that edits really reach the server. */
+  const [save, setSave] = useState<{ status: "idle" | "pending" | "saving" | "saved" | "error"; at?: number }>({ status: "idle" });
 
   const refresh = useCallback(async () => {
     const r = await fetch("/api/state", { cache: "no-store" });
@@ -31,7 +33,13 @@ export function useAppState() {
     pending.current = {};
     pendingMeta.current = {};
     if (!Object.keys(patch).length) return;
-    await fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers: patch, meta }) });
+    setSave({ status: "saving" });
+    try {
+      const r = await fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers: patch, meta }) });
+      setSave(r.ok ? { status: "saved", at: Date.now() } : { status: "error" });
+    } catch {
+      setSave({ status: "error" });
+    }
   }, []);
 
   /**
@@ -55,6 +63,7 @@ export function useAppState() {
       });
       pending.current = { ...pending.current, ...patch };
       pendingMeta.current = { ...pendingMeta.current, ...m };
+      setSave({ status: "pending" });
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(flush, 400);
     },
@@ -97,7 +106,7 @@ export function useAppState() {
     setState(await r.json());
   }, [flush]);
 
-  return { state, setState, refresh, setAnswers, setCurrentStep, resolveProposal, action, flush };
+  return { state, setState, refresh, setAnswers, setCurrentStep, resolveProposal, action, flush, save };
 }
 
 export type AppApi = ReturnType<typeof useAppState>;

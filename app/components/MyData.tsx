@@ -6,7 +6,7 @@ import { Button, Card, Explainer } from "./ui";
 
 type Fact = { id: string; text: string; source: string; createdAt: string; parent?: string };
 
-export function MyData({ api }: { api: AppApi }) {
+export function MyData({ api, onStartOver }: { api: AppApi; onStartOver: () => Promise<void> }) {
   const s = api.state!;
   const [facts, setFacts] = useState<Fact[]>([]);
   const [note, setNote] = useState("");
@@ -108,8 +108,7 @@ export function MyData({ api }: { api: AppApi }) {
           variant="danger"
           onClick={async () => {
             if (confirm("Delete ALL your local data (answers, uploads, memory, chat, traces)?")) {
-              await api.action("reset");
-              load();
+              await onStartOver();
             }
           }}
         >
