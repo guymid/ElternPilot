@@ -9,6 +9,8 @@
 //   npm run eval:export -- --suite rag,agent --limit 3    (some suites, first 3 cases each)
 //
 // Options: --suite rag,agent,safety,extraction,security,review   --limit N   --out evals/exports   --route fast|standard|strong
+//          --main-model ID  --fast-model ID  --strong-model ID  --eval-model ID  --no-routing
+//          (compare models without changing Admin → Settings: the override applies to this run only)
 // The agent runs as a separate demo user ("deepeval-runner"), so your own saved data in .data/ is never touched.
 // Cost: a full run is roughly $0.10–0.30 with the default models (each line records its own cost).
 import { promises as fs } from "fs";
@@ -23,7 +25,8 @@ import { runAsUser } from "../lib/store/session";
 import { resetAll, type TraceEvent } from "../lib/store/user";
 import { SAMPLE_ANSWERS } from "../lib/form/sample";
 import { pseudonymizerFor } from "../lib/privacy/pii";
-import { MODELS, OPENROUTER_BASE } from "../lib/config";
+import { OPENROUTER_BASE } from "../lib/config";
+import { getSettings, readSettings } from "../lib/settings";
 import { answersSummary } from "../lib/agent/tools";
 import { field10 } from "../lib/form/planner";
 import { applicants, parentName } from "../lib/form/engine";
@@ -50,6 +53,15 @@ const limit = arg("limit") ? Number(arg("limit")) : Infinity;
 const outDir = path.resolve(arg("out") ?? path.join("evals", "exports"));
 const route = arg("route");
 const DATASETS = path.join(process.cwd(), "evals", "datasets");
+
+// Model overrides for this run (lib/settings.ts → ELTERNPILOT_SETTINGS_OVERRIDE). Set before any settings are read.
+const override: Record<string, unknown> = {};
+for (const [flag, key] of [["main-model", "mainModel"], ["fast-model", "fastModel"], ["strong-model", "strongModel"], ["eval-model", "evalModel"]] as const) {
+  const v = arg(flag);
+  if (v) override[key] = v;
+}
+if (process.argv.includes("--no-routing")) override.autoRouting = false;
+if (Object.keys(override).length) process.env.ELTERNPILOT_SETTINGS_OVERRIDE = JSON.stringify(override);
 
 function gitSha(): string {
   try {
@@ -308,7 +320,7 @@ async function exportReview(): Promise<ExportRow[]> {
         retrieval_context: chunks.map((ch) => `[${ch!.id}] ${ch!.text.slice(0, 700)}`),
         criteria: c.criteria,
         output: { findings: r.ai.findings, rules: r.rules.map((x) => ({ level: x.level, message: x.message })), cited, unknown_citations: cited.filter((id) => !chunks.some((ch) => ch!.id === id)) },
-        model: MODELS.agent,
+        model: (await getSettings()).mainModel,
         cost_usd: r.cost,
         latency_ms: Date.now() - t0,
       });
@@ -351,13 +363,27 @@ async function main() {
     security: exportSecurity,
     review: exportReview,
   };
+  // The app's AI behaviour depends on Admin → Settings: record exactly what this run used.
+  const settings = await getSettings();
+  const saved = (await readSettings()).saved;
+  console.log(`Settings: main ${settings.mainModel} · fast ${settings.fastModel} · strong ${settings.strongModel} · eval ${settings.evalModel} · routing ${settings.autoRouting ? "on" : "off"} · temperature ${settings.temperature}${Object.keys(override).length ? `  (override: ${JSON.stringify(override)})` : saved ? "  (saved in Admin → Settings)" : "  (defaults)"}`);
   let total = 0;
+  const counts: Record<string, { cases: number; errors: number; cost_usd: number }> = {};
   for (const s of suites) {
     console.log(`\n[${s}]`);
     const rows = await run[s]();
-    total += rows.reduce((sum, r) => sum + r.cost_usd, 0);
+    const cost = rows.reduce((sum, r) => sum + r.cost_usd, 0);
+    total += cost;
+    counts[s] = { cases: rows.length, errors: rows.filter((r) => r.error).length, cost_usd: Math.round(cost * 1e4) / 1e4 };
     await writeSuite(s, rows);
   }
+  // run.json: read by the Python side (judge default, summary report). Merged, so a partial export keeps other suites' info.
+  const runFile = path.join(outDir, "run.json");
+  const prev = await fs.readFile(runFile, "utf8").then((t) => JSON.parse(t) as { suites?: Record<string, unknown> }, () => ({ suites: {} }));
+  await fs.writeFile(
+    runFile,
+    JSON.stringify({ schema_version: SCHEMA_VERSION, ...RUN, settings, settings_source: Object.keys(override).length ? "override" : saved ? "admin" : "defaults", override, suites: { ...(prev.suites ?? {}), ...Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, { ...v, git_sha: RUN.git_sha, exported_at: RUN.exported_at, main_model: settings.mainModel }])) } }, null, 1),
+  );
   console.log(`\nDone. Total cost $${total.toFixed(4)}. Next: npm run eval:test`);
 }
 

@@ -72,9 +72,22 @@ export async function readSettings(): Promise<SettingsInfo> {
   return { settings: parsed.data, saved: true, updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : undefined, updatedBy: typeof raw.updatedBy === "string" ? raw.updatedBy : undefined };
 }
 
+/**
+ * Evaluation runs only (scripts/export-eval.ts --main-model …): ELTERNPILOT_SETTINGS_OVERRIDE holds a JSON object of
+ * settings that win over the saved ones for THIS process, so models can be compared without touching
+ * .data/settings.json (which would change the app for everyone). The server never sets it.
+ */
+function evalOverride(): Partial<AdminSettings> {
+  const raw = process.env.ELTERNPILOT_SETTINGS_OVERRIDE;
+  if (!raw) return {};
+  const parsed = settingsSchema.partial().safeParse(JSON.parse(raw));
+  if (!parsed.success) throw new Error(`ELTERNPILOT_SETTINGS_OVERRIDE is invalid: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
+  return parsed.data;
+}
+
 /** The settings in force right now. Read from disk on every call (a tiny file), so a change applies immediately. */
 export async function getSettings(): Promise<AdminSettings> {
-  return (await readSettings()).settings;
+  return { ...(await readSettings()).settings, ...evalOverride() };
 }
 
 /** `prices` = USD per 1M input/output tokens of the chosen models, kept so costs stay right after a restart. */

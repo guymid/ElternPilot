@@ -39,7 +39,7 @@ export type Extraction = z.infer<typeof schema>;
 
 /**
  * Deterministic check of extracted IDs. A vision model can misread a digit on a photo or take a different number
- * (e.g. the SV-Nr./pension number instead of the health-insurance number). Such values are never proposed.
+ * (e.g. the SV-Nr. or a sentence like "member number not shown" as the health-insurance number). Such values are never proposed.
  * Returns the reason a value is rejected, or null when it is plausible.
  */
 export function invalidIdReason(key: string, value: string): string | null {
@@ -47,7 +47,7 @@ export function invalidIdReason(key: string, value: string): string | null {
   const v = value.replace(/\s/g, "").toUpperCase();
   if (field === "iban") return ibanValid(v) ? null : "IBAN checksum does not match";
   if (field === "taxId") return taxIdValid(v) ? null : "not a valid 11-digit tax ID (check digit)";
-  if (field === "insuranceNumber") return /^[A-Z]\d{9}$/.test(v) ? null : "not a health-insurance number (letter + 9 digits) – possibly the SV-Nr.";
+  if (field === "insuranceNumber") return /^[A-Z]\d{9}$/.test(v) ? null : "not a health-insurance number (letter + 9 digits)";
   return null;
 }
 

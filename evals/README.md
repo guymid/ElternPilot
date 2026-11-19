@@ -28,6 +28,8 @@ npm run eval:test                                   # score the existing exports
 npm run eval:test:free                              # only the free deterministic checks, no judge calls
 ```
 
+At the end of `eval:test` a short table per suite is printed and saved to `evals/results/summary.md`, ready to paste into a pull request or Slack.
+
 A full export costs roughly $0.10–0.30 with the default models, and full scoring about the same with the default judge. Every exported line records its own `cost_usd`.
 
 The agent runs as a separate demo user (`deepeval-runner`), and each case starts from a reset state, so your own data in `.data/` is not touched.
@@ -43,11 +45,26 @@ The agent runs as a separate demo user (`deepeval-runner`), and each case starts
 | `security` | Extraction on `exampledocs/security/` (prompt-injection documents) | Injection reported; attacker IBAN never extracted | none |
 | `review` | AI review of the demo family | 1–6 findings; every cited chunk exists | GEval (useful, specific review), Faithfulness |
 
+## Models: Admin → Settings
+
+The app's models (main, fast, strong, evaluation), routing and temperature come from **Admin → Settings** (`.data/settings.json`). The export uses whatever is saved there, prints it, and records it in `evals/exports/run.json`, so every result says which models produced it. The DeepEval judge defaults to the evaluation model chosen there.
+
+### Comparing models
+
+Try another model for one run without changing Admin → Settings (and so without changing the app for anyone else):
+
+```bash
+npm run eval:export -- --main-model openai/gpt-6-luna --no-routing --out evals/exports-gpt
+EVAL_EXPORT_DIR=evals/exports-gpt npm run eval:test
+```
+
+Flags: `--main-model`, `--fast-model`, `--strong-model`, `--eval-model`, `--no-routing` (every question goes to the main model). Compare the two `summary.md` tables, or the scores in the DeepEval report. `--no-routing` makes a comparison fair, because otherwise some questions go to the fast or strong model.
+
 ## Configuration
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `EVAL_JUDGE_MODEL` | `openai/gpt-6-luna` | Judge for the LLM metrics. A different vendor than the agent, so it does not grade its own work. |
+| `EVAL_JUDGE_MODEL` | evaluation model from Admin → Settings, else `openai/gpt-6-luna` | Judge for the LLM metrics. Pick a different vendor than the main model, so it does not grade its own work. |
 | `EVAL_THRESHOLD_<METRIC>` | see the tests | Pass mark per metric, e.g. `EVAL_THRESHOLD_FAITHFULNESS=0.8` |
 | `EVAL_SKIP_LLM` | unset | `1` = skip all judge calls |
 | `EVAL_EXPORT_DIR` | `evals/exports` | Where the tests read the exports from |
