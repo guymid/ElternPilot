@@ -39,7 +39,10 @@ export const PATHS = {
   dataDir: path.join(process.cwd(), ".data"),
 };
 
-/** Safety budget per agent turn (limited credits). */
+/** Sampling temperature of the chat agent. Structured tasks (judge, extraction, review, evals) always use 0. */
+export const DEFAULT_TEMPERATURE = 0.2;
+
+/** Safety budget per agent turn (limited credits). maxToolRounds and maxOutputTokens are the defaults of Admin → Settings. */
 export const LIMITS = {
   maxToolRounds: 8,
   maxOutputTokens: 1200,

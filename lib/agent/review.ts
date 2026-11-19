@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { chatModel, costOf } from "../llm";
-import { MODELS } from "../config";
+import { getSettings } from "../settings";
 import { consistencyChecks } from "../form/checks";
 import { searchPublic } from "../rag/store";
 import { answersSummary } from "./tools";
@@ -40,7 +40,8 @@ export async function aiReview(a: Answers) {
   const plan = Object.fromEntries(applicants(a).map((p) => [parentName(a, p), field10(a, p)]));
   const est = estimatePlan(a);
   const prompt = `ANSWERS (sensitive values masked):\n${JSON.stringify(answersSummary(a))}\n\nMONTH PLAN (field 10):\n${JSON.stringify(plan)}\n\nESTIMATE: ${JSON.stringify(est.perParent)}\n\nRULE ENGINE FINDINGS (already verified, do not repeat them verbatim):\n${rules.map((r) => `- ${r.level}: ${r.message}`).join("\n") || "none"}\n\nSOURCES:\n${[...hits.values()].map((h) => `[${h.id}] (${h.kind}) ${h.title} – ${h.section ?? ""}\n${h.text}`).join("\n\n")}`;
-  const model = chatModel({ maxTokens: 5000, temperature: 0 }).withStructuredOutput(schema, { name: "application_review", includeRaw: true, method: "jsonSchema" });
+  const { mainModel } = await getSettings(); // the main model from Admin → Settings
+  const model = chatModel({ model: mainModel, maxTokens: 5000, temperature: 0 }).withStructuredOutput(schema, { name: "application_review", includeRaw: true, method: "jsonSchema" });
   // Names, dates of birth, IDs … go out as placeholders and are put back into the findings (lib/privacy/pii.ts).
   const pii = pseudonymizerFor(a);
   const res = (await model.invoke([
@@ -50,7 +51,7 @@ export async function aiReview(a: Answers) {
     new HumanMessage(pii.pseudonymize(prompt)),
   ])) as { parsed: z.infer<typeof schema>; raw: { usage_metadata?: { input_tokens: number; output_tokens: number } } };
   const u = res.raw.usage_metadata;
-  const cost = costOf(MODELS.agent, u?.input_tokens ?? 0, u?.output_tokens ?? 0) + embCost;
+  const cost = costOf(mainModel, u?.input_tokens ?? 0, u?.output_tokens ?? 0) + embCost;
   const citations = Object.fromEntries([...hits.values()].map((h) => [h.id, { title: h.title, url: h.url, kind: h.kind, section: h.section }]));
   return { rules, ai: pii.restoreDeep(res.parsed), citations, cost, ms: Date.now() - t0, tokens: u };
 }
