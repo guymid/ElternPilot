@@ -14,6 +14,7 @@ import { Security } from "./Security";
 import { Settings } from "./Settings";
 import { AdminUnlock } from "./AdminUnlock";
 import { Icon, Skeleton, fmtEUR, fmtUSD, type IconName } from "./ui";
+import { AdminContext } from "./admin-context";
 import { estimatePlan } from "@/lib/form/estimate";
 import { buildSteps } from "@/lib/form/engine";
 import { activeStage, deadlineInfo, journey, stepLabel, type DeadlineInfo, type JourneyId, type JourneyStage } from "@/lib/form/phases";
@@ -204,6 +205,7 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
   const missingHere = current?.missing.length ?? 0;
 
   return (
+    <AdminContext.Provider value={admin}>
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1500px] items-center gap-3 px-4 py-2">
@@ -401,6 +403,7 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
                 onAsked={() => setAsk(null)}
                 onLiveEvent={(e) => setLive((l) => [...l, e])}
                 currentStep={tab === "form" ? s.currentStep : undefined}
+                admin={admin}
                 onCollapse={() => {
                   setChatOpen(false);
                   toggleChat(true);
@@ -431,6 +434,7 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
         </button>
       )}
     </div>
+    </AdminContext.Provider>
   );
 }
 

@@ -11,6 +11,7 @@ import { Button, Card, Icon, KindBadge, fmtUSD, type IconName } from "./ui";
 import { Planner } from "./Planner";
 import { SourceText } from "./SourceText";
 import { Review } from "./Review";
+import { useAdmin } from "./admin-context";
 
 export function ProposalCard({ p, onResolve }: { p: Proposal; onResolve: (id: string, accept: boolean) => void }) {
   return (
@@ -347,6 +348,7 @@ function FirstRun({ onStart, onDemo }: { onStart: () => void; onDemo: () => void
 type Hit = { chunk: { id: string; title: string; url: string; kind: string; section?: string; text: string }; score: number; vectorScore: number; keywordScore: number };
 
 function WhyAsked({ query }: { query: string }) {
+  const admin = useAdmin();
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [cost, setCost] = useState<number | undefined>();
   const [loading, setLoading] = useState(false);
@@ -359,7 +361,7 @@ function WhyAsked({ query }: { query: string }) {
   };
   if (!hits)
     return (
-      <Button onClick={load} disabled={loading} title="Runs a vector search (RAG retrieval) over the public knowledge base – no LLM involved">
+      <Button onClick={load} disabled={loading} title={admin ? "Runs a vector search (RAG retrieval) over the public knowledge base – no LLM involved" : "Shows the official sources this question is based on"}>
         <Icon name="book" className="h-4 w-4" />
         {loading ? "Searching…" : "Why is this asked? (show sources)"}
       </Button>
@@ -367,7 +369,7 @@ function WhyAsked({ query }: { query: string }) {
   return (
     <div className="space-y-2">
       <div className="text-xs text-zinc-500">
-        Retrieved by RAG: the query “{query}” was embedded and compared with {"~"}1,100 chunks · embedding cost {fmtUSD(cost)}
+        {admin ? <>Retrieved by RAG: the query “{query}” was embedded and compared with {"~"}1,100 chunks · embedding cost {fmtUSD(cost)}</> : "The most relevant passages from official sources:"}
       </div>
       {hits.map((h) => (
         <div key={h.chunk.id} className="rounded-lg border border-zinc-200 p-2.5 text-sm dark:border-zinc-800">
@@ -376,7 +378,7 @@ function WhyAsked({ query }: { query: string }) {
             <a href={h.chunk.url} target="_blank" rel="noreferrer" className="font-medium hover:text-teal-700 hover:underline">
               {h.chunk.title} ↗
             </a>
-            <span className="ml-auto text-xs text-zinc-400">score {h.score.toFixed(2)}</span>
+            {admin && <span className="ml-auto text-xs text-zinc-400">score {h.score.toFixed(2)}</span>}
           </div>
           <SourceText id={h.chunk.id} text={h.chunk.text} section={h.chunk.section} className="mt-1" textClassName="line-clamp-4 text-xs text-zinc-600 dark:text-zinc-400" />
         </div>

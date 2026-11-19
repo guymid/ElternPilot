@@ -48,7 +48,20 @@ const TOOL_LABEL: Record<string, string> = {
   generate_pdf: "preparing the PDF",
 };
 
-export function Chat({ api, ask, onAsked, onLiveEvent, currentStep, onCollapse }: { api: AppApi; ask: string | null; onAsked: () => void; onLiveEvent: (e: TraceEvent) => void; currentStep?: string; onCollapse?: () => void }) {
+/** Progress lines for non-admins: only the friendly tool steps, without AI jargon and without repeats. */
+function plainSteps(live: TraceEvent[]): string[] {
+  const out: string[] = [];
+  for (const e of live) {
+    if (e.type !== "tool_call") continue;
+    const label = (TOOL_LABEL[String(e.name)] ?? "working on it").replace(" (RAG)", "");
+    const line = label.charAt(0).toUpperCase() + label.slice(1) + "…";
+    if (!out.includes(line)) out.push(line);
+  }
+  return out;
+}
+
+/** `admin`: show the technical progress (routing, LLM calls, retrieval) and model details. Others see plain-language steps only. */
+export function Chat({ api, ask, onAsked, onLiveEvent, currentStep, onCollapse, admin = false }: { api: AppApi; ask: string | null; onAsked: () => void; onLiveEvent: (e: TraceEvent) => void; currentStep?: string; onCollapse?: () => void; admin?: boolean }) {
   const s = api.state!;
   const stepInst = buildSteps(s.answers).find((x) => x.key === currentStep && x.visible);
   const stepQs = stepSuggestions(stepInst);
@@ -206,8 +219,8 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep, onCollapse }
           ) : (
             <div key={i} className="mr-4 rounded-xl rounded-bl-sm bg-zinc-100 px-3 py-2 dark:bg-zinc-800">
               <Markdown text={m.content} citations={m.citations} />
-              {m.judge && <JudgeBadge j={m.judge} />}
-              {m.runId && <FeedbackBar runId={m.runId} feedback={m.feedback} onSaved={api.refresh} route={m.route} model={m.model} />}
+              {m.judge && <JudgeBadge j={m.judge} admin={admin} />}
+              {m.runId && <FeedbackBar runId={m.runId} feedback={m.feedback} onSaved={api.refresh} route={admin ? m.route : undefined} model={admin ? m.model : undefined} />}
             </div>
           ),
         )}
@@ -221,7 +234,13 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep, onCollapse }
         {busy && !liveFinal && (
           <div className="mr-4 space-y-1 rounded-xl border border-dashed border-zinc-300 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
             <div className={`font-medium ${stream ? "" : "animate-pulse"}`}>{stream ? "Answering…" : "Thinking…"}</div>
-            {live
+            {!admin &&
+              plainSteps(live).map((line) => (
+                <div key={line} className="flex items-center gap-1.5">
+                  <Icon name="check" className="h-3.5 w-3.5" /> {line}
+                </div>
+              ))}
+            {admin && live
               .filter((e) => e.type === "route" || e.type === "tool_call" || e.type === "llm_call" || e.type === "retrieval")
               .map((e, i) => (
                 <div key={i} className="flex items-center gap-1.5">
@@ -247,7 +266,7 @@ export function Chat({ api, ask, onAsked, onLiveEvent, currentStep, onCollapse }
         )}
         {pending.length > 0 && (
           <div className="space-y-1.5">
-            <div className="text-xs font-medium text-zinc-500">Suggestions waiting for your confirmation (human-in-the-loop):</div>
+            <div className="text-xs font-medium text-zinc-500">Suggestions waiting for your confirmation{admin ? " (human-in-the-loop)" : ""}:</div>
             {pending.slice(0, 6).map((p) => (
               <ProposalCard key={p.id} p={p} onResolve={api.resolveProposal} />
             ))}
@@ -359,8 +378,8 @@ function FeedbackBar({ runId, feedback, onSaved, route, model }: { runId: string
 const ISSUE_LABEL: Record<string, string> = { unsupported: "not found in sources", contradicted: "sources say otherwise", wrong_citation: "cited source doesn't say this" };
 
 /** Result of the LLM-as-judge check (lib/agent/judge.ts) shown under an assistant answer. */
-function JudgeBadge({ j }: { j: NonNullable<ChatMsg["judge"]> }) {
-  const tip = `Checked by a second AI model (${j.model}) against the sources retrieved for this answer · ${fmtUSD(j.cost)} · ${(j.ms / 1000).toFixed(1)} s`;
+function JudgeBadge({ j, admin }: { j: NonNullable<ChatMsg["judge"]>; admin: boolean }) {
+  const tip = admin ? `Checked by a second AI model (${j.model}) against the sources retrieved for this answer · ${fmtUSD(j.cost)} · ${(j.ms / 1000).toFixed(1)} s` : "Checked automatically against the official sources";
   if (j.verdict === "grounded")
     return (
       <div className="mt-1.5 flex items-center gap-1 text-xs text-teal-700 dark:text-teal-400" title={tip}>
