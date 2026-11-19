@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { Login } from "./Login";
 import { useAppState, type AppApi } from "./useAppState";
 import { Wizard, resetIntro } from "./Wizard";
@@ -209,11 +210,9 @@ function Workspace({ user, resumed, initialAdmin }: { user: string; resumed?: bo
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1500px] items-center gap-3 px-4 py-2">
-          <button onClick={() => openStage("fill")} className="mr-1 shrink-0 text-left" title="ElternPilot – back to the application">
-            <div className="text-lg font-bold leading-tight tracking-tight">
-              <span className="text-primary">Eltern</span>Pilot
-            </div>
-            <div className="hidden text-xs text-subtle 2xl:block">Elterngeld application · Hessen</div>
+          <button onClick={() => openStage("fill")} className="mr-1 flex shrink-0 items-center gap-3 text-left" title="ElternPilot – back to the application">
+            {/* The logo has a white background, so it sits on a rounded white tile in dark mode. */}
+            <Image src="/logo.png" alt="ElternPilot" width={1110} height={350} loading="eager" className="h-[50px] w-auto rounded-md" />
           </button>
 
           <JourneyStepper stages={stages} active={stage} onOpen={openStage} />
