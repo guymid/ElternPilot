@@ -12,7 +12,12 @@ export async function GET() {
 export async function PUT(req: Request) {
   const body = (await req.json()) as { answers?: Record<string, unknown>; meta?: Record<string, FieldOrigin | null>; currentStep?: string };
   if (body.answers) await setAnswers(body.answers, body.meta);
-  if (body.currentStep !== undefined) await updateState((s) => void (s.currentStep = body.currentStep));
+  const step = body.currentStep;
+  if (step !== undefined)
+    await updateState((s) => {
+      s.currentStep = step;
+      if (step && !s.visitedSteps?.includes(step)) s.visitedSteps = [...(s.visitedSteps ?? []), step];
+    });
   return Response.json(await readState());
 }
 

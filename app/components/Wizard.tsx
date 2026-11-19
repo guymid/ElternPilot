@@ -114,9 +114,18 @@ export function Wizard({ api, onAsk, goTab }: { api: AppApi; onAsk: (msg: string
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const prev = idx > 0 ? visible[idx - 1] : undefined;
-  const next = idx < visible.length - 1 ? visible[idx + 1] : undefined;
+  // "Next" skips steps that were already visited and have no missing mandatory fields;
+  // when all later steps are done, it goes to the last step (review).
+  const visited = new Set(s.visitedSteps ?? []);
+  const last = visible[visible.length - 1];
+  const next = visible.slice(idx + 1).find((x) => !visited.has(x.key) || x.missing.length > 0) ?? (idx < visible.length - 1 ? last : undefined);
+  const showIntro = fresh && !introDone;
+  // the step on screen counts as visited, also when it was opened without a click (e.g. the first step)
+  useEffect(() => {
+    if (!showIntro && !s.visitedSteps?.includes(current.key)) api.setCurrentStep(current.key);
+  }, [showIntro, current.key, s.visitedSteps, api]);
 
-  if (fresh && !introDone)
+  if (showIntro)
     return (
       <FirstRun
         onStart={() => {

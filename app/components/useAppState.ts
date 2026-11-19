@@ -73,7 +73,7 @@ export function useAppState() {
   );
 
   const setCurrentStep = useCallback((step: string) => {
-    setState((s) => (s ? { ...s, currentStep: step } : s));
+    setState((s) => (s ? { ...s, currentStep: step, visitedSteps: s.visitedSteps?.includes(step) ? s.visitedSteps : [...(s.visitedSteps ?? []), step] } : s));
     fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currentStep: step }) });
   }, []);
 
