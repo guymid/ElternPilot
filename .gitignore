@@ -15,7 +15,9 @@ next-env.d.ts
 
 # DeepEval evaluation (evals/README.md): Python env, generated exports and results
 evals/.venv/
-evals/exports/
+evals/exports*/
 .deepeval/
 __pycache__/
 .pytest_cache/
+evals/results/
+.DS_Store

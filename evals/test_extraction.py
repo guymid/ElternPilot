@@ -66,4 +66,4 @@ def test_ids_are_never_invented(row):
     known = {digits(v) for v in row["expected"]["known_values"].values()}
     for f in ex.fields:
         if f.key.split(".")[-1] in ("iban", "taxId", "insuranceNumber"):
-            assert digits(f.value) in known, f"{f.key}={f.value!r} is not in the document set"
+            assert digits(f.value) in known, f"{f.key}={f.value!r} is not one of the family's real IDs (misread, or a different number such as the SV-Nr. taken as the insurance number)"

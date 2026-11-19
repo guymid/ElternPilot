@@ -83,6 +83,9 @@ jobs:
       - name: Score with DeepEval (Python)
         if: steps.key.outputs.ok == 'true'
         run: npm run eval:test
+      - name: Show summary on the run page
+        if: always() && steps.key.outputs.ok == 'true'
+        run: cat evals/results/summary.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Upload exports and results
         if: always() && steps.key.outputs.ok == 'true'
         uses: actions/upload-artifact@v4
@@ -90,6 +93,7 @@ jobs:
           name: eval-results-${{ github.run_id }}
           path: |
             evals/exports/
+            evals/results/
             .deepeval/
           if-no-files-found: ignore
           retention-days: 30

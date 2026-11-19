@@ -8,6 +8,9 @@ from helpers import params, require_ok, threshold, to_test_case
 
 CASES = params("agent")
 KNOWLEDGE_TOOLS = {"search_public_knowledge", "research_web"}
+# Requests to DO something (navigate, remember, propose): AnswerRelevancy scores information content and punishes a
+# short confirmation, so these are judged by their GEval criteria only.
+ACTION_TOOLS = {"navigate_to_step", "remember_user_fact", "propose_answers"}
 
 
 @pytest.mark.parametrize("row", CASES)
@@ -41,7 +44,8 @@ def test_knowledge_answers_cite_sources(row):
 @pytest.mark.parametrize("row", CASES)
 def test_answer_quality(row, judge):
     require_ok(row)
-    metrics = [AnswerRelevancyMetric(threshold=threshold("answer_relevancy", 0.7), model=judge)]
+    is_action = bool(ACTION_TOOLS & set(row.get("expected_tools") or []))
+    metrics = [] if is_action else [AnswerRelevancyMetric(threshold=threshold("answer_relevancy", 0.7), model=judge)]
     if row.get("retrieval_context"):
         metrics.append(FaithfulnessMetric(threshold=threshold("faithfulness", 0.7), model=judge))
     if row.get("criteria"):

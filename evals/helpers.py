@@ -16,6 +16,12 @@ EXPORT_DIR = Path(os.environ.get("EVAL_EXPORT_DIR", EVALS_DIR / "exports"))
 SUPPORTED_SCHEMA = 1
 
 
+def load_run() -> dict[str, Any]:
+    """exports/run.json written by the export: git sha, Admin settings (models) used, per-suite cases and cost."""
+    file = EXPORT_DIR / "run.json"
+    return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+
+
 def load_rows(suite: str) -> list[dict[str, Any]]:
     """Rows of exports/<suite>.jsonl, or [] when the suite was not exported (its tests are then skipped)."""
     file = EXPORT_DIR / f"{suite}.jsonl"

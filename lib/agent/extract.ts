@@ -4,7 +4,8 @@ import { z } from "zod";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { chatModel, costOf } from "../llm";
 import { MODELS } from "../config";
-import { ALL_DOC_TYPES } from "../form/checks";
+import { ALL_DOC_TYPES, ibanValid } from "../form/checks";
+import { taxIdValid } from "../form/demo";
 import { findField, parentName } from "../form/engine";
 import type { Answers } from "../form/types";
 import { pseudonymizerFor } from "../privacy/pii";
@@ -36,6 +37,20 @@ const schema = z.object({
 });
 
 export type Extraction = z.infer<typeof schema>;
+
+/**
+ * Deterministic check of extracted IDs. A vision model can misread a digit on a photo or take a different number
+ * (e.g. the SV-Nr. or a sentence like "member number not shown" as the health-insurance number). Such values are never proposed.
+ * Returns the reason a value is rejected, or null when it is plausible.
+ */
+export function invalidIdReason(key: string, value: string): string | null {
+  const field = key.split(".").pop();
+  const v = value.replace(/\s/g, "").toUpperCase();
+  if (field === "iban") return ibanValid(v) ? null : "IBAN checksum does not match";
+  if (field === "taxId") return taxIdValid(v) ? null : "not a valid 11-digit tax ID (check digit)";
+  if (field === "insuranceNumber") return /^[A-Z]\d{9}$/.test(v) ? null : "not a health-insurance number (letter + 9 digits)";
+  return null;
+}
 
 export async function extractDocument(opts: { filename: string; mime: string; bytes: Uint8Array; answers: Answers; parentHint?: string }) {
   const t0 = Date.now();
@@ -91,6 +106,14 @@ export async function extractDocument(opts: { filename: string; mime: string; by
     })
     .filter(Boolean) as (Extraction["fields"][number] & { label: string })[];
 
+  // Drop IDs that fail their format/checksum check and tell the user why (they can still type the value).
+  const rejected: string[] = [];
+  const validFields = fields.filter((f) => {
+    const why = invalidIdReason(f.key, f.value);
+    if (why) rejected.push(`Ignored ${f.label} "${f.value}": ${why}. Please check the document and enter it yourself.`);
+    return !why;
+  });
+
   const privacy = { pseudonymized: textual && pii.enabled, replaced: [...pii.hits.values()].reduce((n, x) => n + x, 0), placeholders: [...pii.hits.keys()] };
-  return { extraction: { ...parsed, fields }, textPreview, usage, cost, ms: Date.now() - t0, model: MODELS.vision, privacy };
+  return { extraction: { ...parsed, fields: validFields, warnings: [...parsed.warnings, ...rejected] }, textPreview, usage, cost, ms: Date.now() - t0, model: MODELS.vision, privacy };
 }
