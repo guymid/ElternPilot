@@ -7,9 +7,11 @@ import type { ParentKey } from "@/lib/form/types";
 import type { AppApi } from "./useAppState";
 import { Button, Card, Explainer, Icon, fmtUSD } from "./ui";
 import { ProposalCard } from "./Wizard";
+import { useAdmin } from "./admin-context";
 
 export function Documents({ api, onNext }: { api: AppApi; onNext?: () => void }) {
   const s = api.state!;
+  const admin = useAdmin();
   const a = s.answers;
   const docs = useMemo(() => checklist(a, s.uploads.map((u) => ({ id: u.id, filename: u.filename, docType: u.docType, parent: u.parent }))), [a, s.uploads]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -58,14 +60,14 @@ export function Documents({ api, onNext }: { api: AppApi; onNext?: () => void })
           </p>
         </div>
       </Card>
-      <Explainer title="What does the AI do with my documents?">
+      {admin && (<Explainer title="What does the AI do with my documents?">
         <p>
           Images are sent to a <b>vision-capable LLM</b>, PDFs are converted to text first. The model must answer in a fixed JSON schema (<b>structured output</b>): document type, which parent it belongs to, extracted values (name, dates, IBAN, net pay…) with a confidence, and warnings (e.g. “copy of Mutterpass is not sufficient”).
         </p>
         <p>
           Extracted values <b>pre-fill empty fields</b> when the model is confident (≥ 80 %) and no other value is known. Each pre-filled field is labelled with the document it came from. When documents (or your earlier answers) disagree, nothing is filled – the field shows a dropdown and you choose. Your own entries are never overwritten, and deleting a document removes the values that came only from it. Values below the threshold or in conflict also stay listed here to accept or reject. A short summary is stored in your <b>private memory</b> so the agent can answer questions about your documents. Files stay in the local <code>.data/uploads</code> folder.
         </p>
-      </Explainer>
+      </Explainer>)}
       <input
         ref={fileRef}
         type="file"
